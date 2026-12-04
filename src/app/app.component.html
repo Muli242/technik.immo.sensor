@@ -25,13 +25,7 @@
       <div class="card error" role="alert">{{ err }}</div>
     }
 
-    @if (bt.sensors().length === 0) {
-      <div class="card empty">
-        <h2>Noch kein Sensor verbunden</h2>
-        <p>Wähle einmalig deinen SwitchBot-Sensor aus. Danach erscheinen Temperatur und Luftfeuchtigkeit live.</p>
-        <button class="btn primary" type="button" (click)="bt.addSensor()">Sensor hinzufügen</button>
-      </div>
-    } @else if (sel(); as s) {
+    @if (sel(); as s) {
       <div class="layout">
         <aside class="side" aria-label="Geräte">
           <div class="side-title">Geräte</div>
@@ -102,6 +96,12 @@
 
           <p class="updated">{{ ageText() }}</p>
         </section>
+      </div>
+    } @else {
+      <div class="card empty">
+        <h2>Noch kein Sensor verbunden</h2>
+        <p>Wähle einmalig deinen SwitchBot-Sensor aus. Danach erscheinen Temperatur und Luftfeuchtigkeit live.</p>
+        <button class="btn primary" type="button" (click)="bt.addSensor()">Sensor hinzufügen</button>
       </div>
     }
   }
