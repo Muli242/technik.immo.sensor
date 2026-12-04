@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwitchBot Sensortest</title>
+<style>
+  :root { --bg:#0f1b2d; --card:#16263d; --line:#2a3d5a; --txt:#e8eef7; --mut:#8fa3bf; --acc:#3fd0c0; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--txt); font-family: system-ui, sans-serif; max-width:640px; margin-inline:auto; }
+  h1 { font-size:20px; font-weight:500; margin:0 0 4px; }
+  p.sub { color:var(--mut); font-size:13px; margin:0 0 16px; }
+  .card { background:var(--card); border-radius:16px; padding:16px; margin-bottom:12px; }
+  button { background:var(--acc); color:#06231f; border:0; border-radius:10px; height:44px; padding:0 18px; font-size:15px; font-weight:500; margin:0 8px 8px 0; }
+  button.sec { background:transparent; color:var(--txt); border:0.5px solid var(--line); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .m { background:var(--bg); border-radius:12px; padding:12px; text-align:center; }
+  .m b { display:block; font-size:24px; font-weight:500; }
+  .m span { font-size:12px; color:var(--mut); }
+  pre { margin:0; font-size:12px; white-space:pre-wrap; word-break:break-all; color:var(--mut); font-family: ui-monospace, monospace; }
+  .err { color:#ff9a9a; font-size:13px; }
+  .ok { color:var(--acc); font-size:13px; }
+</style>
+</head>
+<body>
+<h1>SwitchBot Sensortest</h1>
+<p class="sub">Prüft, ob Temperatur und Feuchtigkeit per Bluetooth korrekt gelesen werden. Vergleiche die Werte mit dem Display des Sensors.</p>
+
+<div class="card">
+  <button id="scan">Sensor auswählen und lauschen</button>
+  <button id="gatt" class="sec">GATT erkunden (Version)</button>
+  <div id="status" class="sub" style="margin:8px 0 0">Noch kein Gerät ausgewählt.</div>
+</div>
+
+<div class="card">
+  <div class="grid">
+    <div class="m"><b id="t">–</b><span>Temperatur °C</span></div>
+    <div class="m"><b id="h">–</b><span>Feuchtigkeit %</span></div>
+    <div class="m"><b id="b">–</b><span>Batterie %</span></div>
+  </div>
+  <div class="grid" style="margin-top:8px">
+    <div class="m"><b id="rssi" style="font-size:18px">–</b><span>Signal dBm</span></div>
+    <div class="m"><b id="typ" style="font-size:18px">–</b><span>Gerätetyp-Byte</span></div>
+    <div class="m"><b id="age" style="font-size:18px">–</b><span>Letztes Paket</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="sub" style="margin-bottom:6px">Rohdaten des letzten Pakets</div>
+  <pre id="raw">–</pre>
+</div>
+
+<div class="card">
+  <div class="sub" style="margin-bottom:6px">Protokoll</div>
+  <pre id="log"></pre>
+</div>
+
+<script>
+const SB_COMPANY = 0x0969;
+const SB_SERVICE = '0000fd3d-0000-1000-8000-00805f9b34fb';
+const SB_GATT = 'cba20d00-224d-11e6-9fb8-0002a5d5c51b';
+const SB_TX = 'cba20002-224d-11e6-9fb8-0002a5d5c51b';
+const SB_RX = 'cba20003-224d-11e6-9fb8-0002a5d5c51b';
+
+const $ = id => document.getElementById(id);
+let device = null, lastTs = 0;
+
+const bytes = dv => new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+const hex = dv => [...bytes(dv)].map(b => b.toString(16).padStart(2, '0')).join(' ');
+function log(msg) { $('log').textContent = new Date().toLocaleTimeString('de-DE') + '  ' + msg + '\n' + $('log').textContent; }
+function status(msg, cls) { const s = $('status'); s.textContent = msg; s.className = 'sub ' + (cls || ''); }
+
+function decodeTH(b0, b1, b2) {
+  const sign = (b1 & 0x80) ? 1 : -1;
+  return { t: sign * ((b1 & 0x7f) + (b0 & 0x0f) / 10), h: b2 & 0x7f };
+}
+
+function onAdv(e) {
+  lastTs = Date.now();
+  const sd = e.serviceData.get(SB_SERVICE);
+  const md = e.manufacturerData.get(SB_COMPANY);
+  let raw = 'Service-Daten (FD3D): ' + (sd ? hex(sd) : 'keine') + '\nHersteller-Daten (0969): ' + (md ? hex(md) : 'keine');
+  let res = null, src = '';
+  if (md && md.byteLength >= 11) {
+    const m = bytes(md);
+    res = decodeTH(m[8], m[9], m[10]); src = 'Hersteller-Daten';
+    raw += '\n→ Auswertung Hersteller-Daten: ' + res.t.toFixed(1) + ' °C, ' + res.h + ' %';
+  }
+  if (sd && sd.byteLength >= 6) {
+    const s = bytes(sd);
+    const alt = decodeTH(s[3], s[4], s[5]);
+    $('typ').textContent = '0x' + (s[0] & 0x7f).toString(16) + ' (' + String.fromCharCode(s[0] & 0x7f) + ')';
+    $('b').textContent = (s[2] & 0x7f);
+    raw += '\n→ Auswertung Service-Daten: ' + alt.t.toFixed(1) + ' °C, ' + alt.h + ' %';
+    if (!res) { res = alt; src = 'Service-Daten'; }
+  }
+  if (res) { $('t').textContent = res.t.toFixed(1); $('h').textContent = res.h; }
+  $('rssi').textContent = e.rssi;
+  $('raw').textContent = raw;
+  status('Empfange Daten von „' + (e.device.name || 'unbenanntes Gerät') + '“ (Quelle: ' + src + ')', 'ok');
+}
+
+setInterval(() => { if (lastTs) $('age').textContent = Math.round((Date.now() - lastTs) / 1000) + ' s'; }, 1000);
+
+$('scan').onclick = async () => {
+  if (!navigator.bluetooth) { status('Web Bluetooth wird hier nicht unterstützt. Bitte Chrome auf Android über https öffnen.', 'err'); return; }
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ manufacturerData: [{ companyIdentifier: SB_COMPANY }] }],
+      optionalServices: [0xfd3d, SB_GATT],
+      optionalManufacturerData: [SB_COMPANY]
+    });
+    log('Gewählt: ' + (device.name || device.id));
+    if (typeof device.watchAdvertisements !== 'function') {
+      status('watchAdvertisements fehlt. In Chrome chrome://flags/#enable-experimental-web-platform-features aktivieren.', 'err'); return;
+    }
+    device.addEventListener('advertisementreceived', onAdv);
+    await device.watchAdvertisements();
+    status('Lausche auf Pakete … (der Sensor sendet alle paar Sekunden)', 'ok');
+  } catch (err) {
+    status('Fehler: ' + err.message, 'err'); log('Fehler: ' + err.message);
+  }
+};
+
+$('gatt').onclick = async () => {
+  if (!device) { status('Zuerst einen Sensor auswählen.', 'err'); return; }
+  try {
+    log('Verbinde per GATT …');
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SB_GATT);
+    const rx = await svc.getCharacteristic(SB_RX);
+    const tx = await svc.getCharacteristic(SB_TX);
+    await rx.startNotifications();
+    rx.addEventListener('characteristicvaluechanged', ev => log('Antwort: ' + hex(ev.target.value)));
+    await tx.writeValue(new Uint8Array([0x57, 0x02]));
+    log('Befehl 57 02 gesendet, warte auf Antwort …');
+    setTimeout(() => { try { device.gatt.disconnect(); log('Verbindung getrennt.'); } catch (e) {} }, 6000);
+  } catch (err) {
+    status('GATT-Fehler: ' + err.message, 'err'); log('GATT-Fehler: ' + err.message);
+  }
+};
+</script>
+</body>
+</html>
