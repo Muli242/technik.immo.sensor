@@ -86,11 +86,14 @@ function onAdv(e) {
     res = decodeTH(m[8], m[9], m[10]); src = 'Hersteller-Daten';
     raw += '\n→ Auswertung Hersteller-Daten: ' + res.t.toFixed(1) + ' °C, ' + res.h + ' %';
   }
+  if (sd && sd.byteLength >= 3) {
+    const s = bytes(sd);
+    $('typ').textContent = '0x' + (s[0] & 0x7f).toString(16) + ' (' + String.fromCharCode(s[0] & 0x7f) + ')';
+    $('b').textContent = (s[2] & 0x7f);
+  }
   if (sd && sd.byteLength >= 6) {
     const s = bytes(sd);
     const alt = decodeTH(s[3], s[4], s[5]);
-    $('typ').textContent = '0x' + (s[0] & 0x7f).toString(16) + ' (' + String.fromCharCode(s[0] & 0x7f) + ')';
-    $('b').textContent = (s[2] & 0x7f);
     raw += '\n→ Auswertung Service-Daten: ' + alt.t.toFixed(1) + ' °C, ' + alt.h + ' %';
     if (!res) { res = alt; src = 'Service-Daten'; }
   }
@@ -131,7 +134,11 @@ $('gatt').onclick = async () => {
     const rx = await svc.getCharacteristic(SB_RX);
     const tx = await svc.getCharacteristic(SB_TX);
     await rx.startNotifications();
-    rx.addEventListener('characteristicvaluechanged', ev => log('Antwort: ' + hex(ev.target.value)));
+    rx.addEventListener('characteristicvaluechanged', ev => {
+      const v = bytes(ev.target.value);
+      log('Antwort: ' + hex(ev.target.value));
+      if (v.length >= 3 && v[0] === 1) log('→ Batterie ' + (v[1] & 0x7f) + ' %, Version (vermutet) ' + (v[2] / 10).toFixed(1));
+    });
     await tx.writeValue(new Uint8Array([0x57, 0x02]));
     log('Befehl 57 02 gesendet, warte auf Antwort …');
     setTimeout(() => { try { device.gatt.disconnect(); log('Verbindung getrennt.'); } catch (e) {} }, 6000);

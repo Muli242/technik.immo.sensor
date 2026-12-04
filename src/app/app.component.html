@@ -1,0 +1,108 @@
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"
+                stroke-dasharray="42 57" stroke-linecap="round" transform="rotate(-90 12 12)" />
+        <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+      </svg>
+      <span>Raumklima</span>
+    </div>
+    @if (sel()) {
+      <div class="conn" [class.live]="live()">
+        <span class="dot"></span>{{ live() ? 'live' : 'keine Daten' }}
+      </div>
+    }
+  </header>
+
+  @if (!bt.supported) {
+    <div class="card notice">
+      <h2>Web Bluetooth nicht verfügbar</h2>
+      <p>Diese App braucht Chrome (oder Edge) auf Android und eine https-Adresse.</p>
+    </div>
+  } @else {
+    @if (bt.error(); as err) {
+      <div class="card error" role="alert">{{ err }}</div>
+    }
+
+    @if (bt.sensors().length === 0) {
+      <div class="card empty">
+        <h2>Noch kein Sensor verbunden</h2>
+        <p>Wähle einmalig deinen SwitchBot-Sensor aus. Danach erscheinen Temperatur und Luftfeuchtigkeit live.</p>
+        <button class="btn primary" type="button" (click)="bt.addSensor()">Sensor hinzufügen</button>
+      </div>
+    } @else if (sel(); as s) {
+      <div class="layout">
+        <aside class="side" aria-label="Geräte">
+          <div class="side-title">Geräte</div>
+          @for (d of bt.sensors(); track d.id) {
+            <button type="button" class="dev" [class.active]="d.id === s.id" (click)="bt.select(d.id)">
+              <span class="dev-name">{{ d.name }}</span>
+              <span class="dev-vals">{{ fmt(d.temp) }} °C · {{ fmt(d.hum, 0) }} %</span>
+            </button>
+          }
+          <button type="button" class="btn ghost" (click)="bt.addSensor()">+ Sensor hinzufügen</button>
+        </aside>
+
+        <section class="detail">
+          <div class="picker">
+            <label for="dev">Gerät</label>
+            <select id="dev" (change)="onSelect($event)">
+              @for (d of bt.sensors(); track d.id) {
+                <option [value]="d.id" [selected]="d.id === s.id">{{ d.name }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="detail-head">
+            <h1>{{ s.name }}</h1>
+            <button type="button" class="icon-btn" aria-label="Gerät umbenennen" (click)="rename(s)">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor"
+                      stroke-width="1.8" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="card gauges" [class.stale]="!live()">
+            <app-ring label="Temperatur" unit="°C" [value]="s.temp" [min]="-10" [max]="40"
+                      [color]="tempColor()" [stateText]="tempText()" [decimals]="1" />
+            <app-ring label="Luftfeuchtigkeit" unit="% rF" [value]="s.hum" [min]="0" [max]="100"
+                      [color]="humColor()" [stateText]="humText()" [decimals]="0" />
+          </div>
+
+          <div class="tiles">
+            <div class="tile">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <rect x="3" y="8" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <rect x="20" y="11" width="2" height="3" rx="1" fill="currentColor" />
+              </svg>
+              <b [class.low]="s.battery !== null && s.battery < 20">{{ s.battery === null ? '–' : s.battery + ' %' }}</b>
+              <span>Batterie</span>
+            </div>
+            <div class="tile">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M4 19v-3M9 19v-6M14 19v-9M19 19V6" fill="none" stroke="currentColor"
+                      stroke-width="2.2" stroke-linecap="round" />
+              </svg>
+              <b>{{ s.rssi === null ? '–' : s.rssi + ' dBm' }}</b>
+              <span>Signal</span>
+            </div>
+            <button type="button" class="tile tile-btn" (click)="bt.readVersion(s.id)" [disabled]="s.versionBusy"
+                    aria-label="Firmware-Version vom Sensor lesen">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor"
+                      stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <b>{{ s.versionBusy ? '…' : (s.version ?? 'lesen') }}</b>
+              <span>Version</span>
+            </button>
+          </div>
+
+          <p class="updated">{{ ageText() }}</p>
+        </section>
+      </div>
+    }
+  }
+</div>
