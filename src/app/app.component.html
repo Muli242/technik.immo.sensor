@@ -52,12 +52,27 @@
       <div class="card error" role="alert">{{ err }}</div>
     }
 
-    @if (view() === 'settings') {
-      <app-settings />
-    } @else {
-      @if (sel(); as s) {
-        <div class="picker">
-          <div class="picker-main">
+    @if (bt.sensors().length === 0) {
+      <div class="card empty">
+        <h2>Noch kein Sensor verbunden</h2>
+        <p>Wähle einmalig deinen SwitchBot-Sensor aus. Danach erscheinen Temperatur und Luftfeuchtigkeit live.</p>
+        <button class="btn primary" type="button" (click)="bt.addSensor()">Sensor hinzufügen</button>
+      </div>
+    } @else if (sel(); as s) {
+      <div class="layout">
+        <aside class="side" aria-label="Geräte">
+          <div class="side-title">Geräte</div>
+          @for (d of bt.sensors(); track d.id) {
+            <button type="button" class="dev" [class.active]="d.id === s.id" (click)="bt.select(d.id)">
+              <span class="dev-name">{{ d.name }}</span>
+              <span class="dev-vals">{{ fmt(d.temp) }} °C · {{ fmt(d.hum, 0) }} %</span>
+            </button>
+          }
+          <button type="button" class="btn ghost" (click)="bt.addSensor()">+ Sensor hinzufügen</button>
+        </aside>
+
+        <section class="detail">
+          <div class="picker">
             <label for="dev">Gerät</label>
             <select id="dev" (change)="onSelect($event)">
               @for (d of bt.sensors(); track d.id) {
@@ -121,38 +136,9 @@
                 </button>
               </div>
 
-              <p class="updated">{{ ageText() }}</p>
-            </section>
-
-            <section class="all" aria-label="Alle Geräte">
-              <div class="all-title">Alle Geräte</div>
-              <div class="all-grid">
-                @for (d of bt.sensors(); track d.id) {
-                  <button type="button" class="dev" [class.active]="d.id === s.id" (click)="bt.select(d.id)">
-                    <span class="dev-top">
-                      <span class="dev-dot" [class.live]="bt.isLive(d)"></span>
-                      <span class="dev-name">{{ d.name }}</span>
-                    </span>
-                    <span class="dev-vals"><b>{{ fmt(d.temp) }}</b> °C<i class="sep"></i><b>{{ fmt(d.hum, 0) }}</b> %</span>
-                  </button>
-                }
-                <button type="button" class="dev add-card" (click)="bt.addSensor()">
-                  <span class="plus">+</span>
-                  <span>Sensor hinzufügen</span>
-                </button>
-              </div>
-            </section>
-          </div>
-        } @else {
-          <app-history />
-        }
-      } @else {
-        <div class="card empty">
-          <h2>Noch kein Sensor verbunden</h2>
-          <p>Wähle einmalig deinen SwitchBot-Sensor aus. Danach erscheinen Temperatur und Luftfeuchtigkeit live.</p>
-          <button class="btn primary" type="button" (click)="bt.addSensor()">Sensor hinzufügen</button>
-        </div>
-      }
+          <p class="updated">{{ ageText() }}</p>
+        </section>
+      </div>
     }
   }
 </div>
