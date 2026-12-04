@@ -1,5 +1,7 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { decodeAdvertisement } from './decode';
+import { HistoryService } from './history.service';
+import { load, save } from './storage';
 
 export interface Sensor {
   id: string;
@@ -23,23 +25,7 @@ const SB_RX = 'cba20003-224d-11e6-9fb8-0002a5d5c51b';
 const NAMES_KEY = 'raumklima.names';
 const VERSIONS_KEY = 'raumklima.versions';
 const SELECTED_KEY = 'raumklima.selected';
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function save(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* Speichern ist optional */
-  }
-}
+const HIDDEN_KEY = 'raumklima.hidden';
 
 function toBytes(dv: DataView | null | undefined): Uint8Array | null {
   return dv ? new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength) : null;
@@ -59,13 +45,20 @@ export class SwitchbotService {
     return list.find((s) => s.id === this.selectedId()) ?? list[0] ?? null;
   });
 
+  private readonly history = inject(HistoryService);
   private readonly handles = new Map<string, any>();
+  private readonly listeners = new Map<string, (e: any) => void>();
   private readonly names = load<Record<string, string>>(NAMES_KEY, {});
   private readonly versions = load<Record<string, string>>(VERSIONS_KEY, {});
+  private hidden = load<string[]>(HIDDEN_KEY, []);
 
   constructor() {
     setInterval(() => this.now.set(Date.now()), 1000);
     void this.restore();
+  }
+
+  isLive(sensor: Sensor): boolean {
+    return sensor.lastSeen !== null && this.now() - sensor.lastSeen < 120000;
   }
 
   /** Zuvor freigegebene Sensoren wieder aufnehmen (falls der Browser getDevices() anbietet). */
@@ -75,6 +68,7 @@ export class SwitchbotService {
     try {
       const devices: any[] = await bt.getDevices();
       for (const device of devices) {
+        if (this.hidden.includes(device.id as string)) continue;
         await this.attach(device, false);
       }
     } catch {
@@ -95,8 +89,13 @@ export class SwitchbotService {
         optionalServices: [0xfd3d, SB_GATT],
         optionalManufacturerData: [SB_COMPANY],
       });
+      const id = device.id as string;
+      if (this.hidden.includes(id)) {
+        this.hidden = this.hidden.filter((h) => h !== id);
+        save(HIDDEN_KEY, this.hidden);
+      }
       await this.attach(device, true);
-      this.select(device.id as string);
+      this.select(id);
     } catch (e: any) {
       if (e?.name !== 'NotFoundError') {
         this.error.set('Sensor konnte nicht hinzugefügt werden: ' + (e?.message ?? e));
@@ -113,6 +112,48 @@ export class SwitchbotService {
     this.names[id] = name;
     save(NAMES_KEY, this.names);
     this.patch(id, { name });
+  }
+
+  /** Entfernt einen Sensor aus der App (Verlauf und Namen werden gelöscht). */
+  remove(id: string): void {
+    const device = this.handles.get(id);
+    const listener = this.listeners.get(id);
+    if (device && listener) device.removeEventListener('advertisementreceived', listener);
+    try {
+      device?.gatt?.disconnect();
+    } catch {
+      /* bereits getrennt */
+    }
+    try {
+      if (typeof device?.forget === 'function') {
+        Promise.resolve(device.forget()).catch(() => undefined);
+      }
+    } catch {
+      /* nicht unterstützt */
+    }
+    this.handles.delete(id);
+    this.listeners.delete(id);
+
+    if (!this.hidden.includes(id)) {
+      this.hidden.push(id);
+      save(HIDDEN_KEY, this.hidden);
+    }
+    delete this.names[id];
+    delete this.versions[id];
+    save(NAMES_KEY, this.names);
+    save(VERSIONS_KEY, this.versions);
+    this.history.clear(id);
+
+    this.sensors.update((list) => list.filter((s) => s.id !== id));
+    if (this.selectedId() === id) {
+      const first = this.sensors()[0];
+      if (first) {
+        this.select(first.id);
+      } else {
+        this.selectedId.set(null);
+        save(SELECTED_KEY, null);
+      }
+    }
   }
 
   /** Fragt die Firmware-Version per GATT ab (kurze Verbindung, danach wieder getrennt). */
@@ -183,7 +224,9 @@ export class SwitchbotService {
           },
         ]);
       }
-      device.addEventListener('advertisementreceived', (e: any) => this.onAdvertisement(id, e));
+      const listener = (e: any) => this.onAdvertisement(id, e);
+      this.listeners.set(id, listener);
+      device.addEventListener('advertisementreceived', listener);
     }
 
     if (typeof device.watchAdvertisements !== 'function') {
@@ -204,6 +247,7 @@ export class SwitchbotService {
   }
 
   private onAdvertisement(id: string, e: any): void {
+    if (!this.handles.has(id)) return;
     const reading = decodeAdvertisement(
       toBytes(e.serviceData?.get(SB_SERVICE)),
       toBytes(e.manufacturerData?.get(SB_COMPANY)),
@@ -213,6 +257,7 @@ export class SwitchbotService {
       patch.temp = reading.temp;
       patch.hum = reading.hum;
       patch.lastSeen = Date.now();
+      this.history.record(id, reading.temp, reading.hum);
     }
     if (reading.battery !== null) patch.battery = reading.battery;
     this.patch(id, patch);

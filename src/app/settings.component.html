@@ -1,0 +1,74 @@
+<section class="group">
+  <h2>Geräte</h2>
+  <div class="card list">
+    @for (s of bt.sensors(); track s.id) {
+      <div class="row">
+        <div class="info">
+          <span class="name">{{ s.name }}</span>
+          <span class="meta">
+            {{ s.version ?? 'Version unbekannt' }}
+            @if (s.battery !== null) { · {{ s.battery }} % Batterie }
+          </span>
+        </div>
+        <button type="button" class="icon-btn" [attr.aria-label]="s.name + ' umbenennen'" (click)="rename(s)">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor"
+                  stroke-width="1.8" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn danger" [attr.aria-label]="s.name + ' entfernen'" (click)="remove(s)">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor"
+                  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+    } @empty {
+      <p class="hint">Noch kein Sensor hinzugefügt.</p>
+    }
+  </div>
+  <button type="button" class="btn primary wide" (click)="bt.addSensor()">Sensor hinzufügen</button>
+  <p class="hint">
+    Chrome zeigt bei jedem Hinzufügen die SwitchBot-Geräte in Reichweite. Jeden Sensor wählst du einmal aus,
+    danach merkt sich die App ihn (je nach Chrome-Version auch nach einem Neustart).
+  </p>
+</section>
+
+<section class="group">
+  <h2>Komfortbereiche</h2>
+  <div class="card list">
+    <label class="row field">
+      <span class="name">Temperatur von</span>
+      <input type="text" inputmode="decimal" [value]="settings.prefs().tempMin.toString()" (change)="setPref('tempMin', $event)" />
+      <span class="unit">°C</span>
+    </label>
+    <label class="row field">
+      <span class="name">Temperatur bis</span>
+      <input type="text" inputmode="decimal" [value]="settings.prefs().tempMax.toString()" (change)="setPref('tempMax', $event)" />
+      <span class="unit">°C</span>
+    </label>
+    <label class="row field">
+      <span class="name">Luftfeuchtigkeit von</span>
+      <input type="text" inputmode="decimal" [value]="settings.prefs().humMin.toString()" (change)="setPref('humMin', $event)" />
+      <span class="unit">%</span>
+    </label>
+    <label class="row field">
+      <span class="name">Luftfeuchtigkeit bis</span>
+      <input type="text" inputmode="decimal" [value]="settings.prefs().humMax.toString()" (change)="setPref('humMax', $event)" />
+      <span class="unit">%</span>
+    </label>
+  </div>
+  <button type="button" class="btn wide" (click)="resetPrefs()">Auf Standard zurücksetzen</button>
+  <p class="hint">Außerhalb dieser Bereiche färben sich die Ringe und der Statustext auf der Übersicht um.</p>
+</section>
+
+<section class="group">
+  <h2>Daten</h2>
+  <button type="button" class="btn wide" (click)="clearHistory()">Verlauf aller Geräte löschen</button>
+  <p class="hint">
+    Der Verlauf wird alle 2 Minuten gespeichert und 7 Tage lang aufbewahrt. Er liegt nur auf diesem Gerät und
+    wird nur aufgezeichnet, solange die App geöffnet ist.
+  </p>
+</section>
+
+<p class="about">Raumklima 0.2 · SwitchBot Indoor/Outdoor Thermo-Hygrometer</p>

@@ -21,31 +21,43 @@
       <p>Diese App braucht Chrome (oder Edge) auf Android und eine https-Adresse.</p>
     </div>
   } @else {
+    <nav class="nav" aria-label="Hauptnavigation">
+      <button type="button" [class.on]="view() === 'overview'" (click)="view.set('overview')">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <rect x="4" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <rect x="13" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <rect x="4" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <rect x="13" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+        </svg>
+        <span>Übersicht</span>
+      </button>
+      <button type="button" [class.on]="view() === 'history'" (click)="view.set('history')">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M4 5v14h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M8 14l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>Verlauf</span>
+      </button>
+      <button type="button" [class.on]="view() === 'settings'" (click)="view.set('settings')">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+        </svg>
+        <span>Einstellungen</span>
+      </button>
+    </nav>
+
     @if (bt.error(); as err) {
       <div class="card error" role="alert">{{ err }}</div>
     }
 
-    @if (bt.sensors().length === 0) {
-      <div class="card empty">
-        <h2>Noch kein Sensor verbunden</h2>
-        <p>Wähle einmalig deinen SwitchBot-Sensor aus. Danach erscheinen Temperatur und Luftfeuchtigkeit live.</p>
-        <button class="btn primary" type="button" (click)="bt.addSensor()">Sensor hinzufügen</button>
-      </div>
-    } @else if (sel(); as s) {
-      <div class="layout">
-        <aside class="side" aria-label="Geräte">
-          <div class="side-title">Geräte</div>
-          @for (d of bt.sensors(); track d.id) {
-            <button type="button" class="dev" [class.active]="d.id === s.id" (click)="bt.select(d.id)">
-              <span class="dev-name">{{ d.name }}</span>
-              <span class="dev-vals">{{ fmt(d.temp) }} °C · {{ fmt(d.hum, 0) }} %</span>
-            </button>
-          }
-          <button type="button" class="btn ghost" (click)="bt.addSensor()">+ Sensor hinzufügen</button>
-        </aside>
-
-        <section class="detail">
-          <div class="picker">
+    @if (view() === 'settings') {
+      <app-settings />
+    } @else {
+      @if (sel(); as s) {
+        <div class="picker">
+          <div class="picker-main">
             <label for="dev">Gerät</label>
             <select id="dev" (change)="onSelect($event)">
               @for (d of bt.sensors(); track d.id) {
@@ -53,56 +65,94 @@
               }
             </select>
           </div>
+          <button type="button" class="icon-btn add" aria-label="Weiteren Sensor hinzufügen" (click)="bt.addSensor()">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
 
-          <div class="detail-head">
-            <h1>{{ s.name }}</h1>
-            <button type="button" class="icon-btn" aria-label="Gerät umbenennen" (click)="rename(s)">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor"
-                      stroke-width="1.8" stroke-linejoin="round" />
-              </svg>
-            </button>
+        @if (view() === 'overview') {
+          <div class="overview">
+            <section class="detail">
+              <div class="detail-head">
+                <h1>{{ s.name }}</h1>
+                <button type="button" class="icon-btn" aria-label="Gerät umbenennen" (click)="rename(s)">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor"
+                          stroke-width="1.8" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="card gauges" [class.stale]="!live()">
+                <app-ring label="Temperatur" unit="°C" [value]="s.temp" [min]="-10" [max]="40"
+                          [color]="tempColor()" [stateText]="tempText()" [decimals]="1" />
+                <app-ring label="Luftfeuchtigkeit" unit="% rF" [value]="s.hum" [min]="0" [max]="100"
+                          [color]="humColor()" [stateText]="humText()" [decimals]="0" />
+              </div>
+
+              <div class="tiles">
+                <div class="tile">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <rect x="3" y="8" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                    <rect x="20" y="11" width="2" height="3" rx="1" fill="currentColor" />
+                  </svg>
+                  <b [class.low]="s.battery !== null && s.battery < 20">{{ s.battery === null ? '–' : s.battery + ' %' }}</b>
+                  <span>Batterie</span>
+                </div>
+                <div class="tile">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path d="M4 19v-3M9 19v-6M14 19v-9M19 19V6" fill="none" stroke="currentColor"
+                          stroke-width="2.2" stroke-linecap="round" />
+                  </svg>
+                  <b>{{ s.rssi === null ? '–' : s.rssi + ' dBm' }}</b>
+                  <span>Signal</span>
+                </div>
+                <button type="button" class="tile tile-btn" (click)="bt.readVersion(s.id)" [disabled]="s.versionBusy"
+                        aria-label="Firmware-Version vom Sensor lesen">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                    <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor"
+                          stroke-width="1.8" stroke-linecap="round" />
+                  </svg>
+                  <b>{{ s.versionBusy ? '…' : (s.version ?? 'lesen') }}</b>
+                  <span>Version</span>
+                </button>
+              </div>
+
+              <p class="updated">{{ ageText() }}</p>
+            </section>
+
+            <section class="all" aria-label="Alle Geräte">
+              <div class="all-title">Alle Geräte</div>
+              <div class="all-grid">
+                @for (d of bt.sensors(); track d.id) {
+                  <button type="button" class="dev" [class.active]="d.id === s.id" (click)="bt.select(d.id)">
+                    <span class="dev-top">
+                      <span class="dev-dot" [class.live]="bt.isLive(d)"></span>
+                      <span class="dev-name">{{ d.name }}</span>
+                    </span>
+                    <span class="dev-vals"><b>{{ fmt(d.temp) }}</b> °C<i class="sep"></i><b>{{ fmt(d.hum, 0) }}</b> %</span>
+                  </button>
+                }
+                <button type="button" class="dev add-card" (click)="bt.addSensor()">
+                  <span class="plus">+</span>
+                  <span>Sensor hinzufügen</span>
+                </button>
+              </div>
+            </section>
           </div>
-
-          <div class="card gauges" [class.stale]="!live()">
-            <app-ring label="Temperatur" unit="°C" [value]="s.temp" [min]="-10" [max]="40"
-                      [color]="tempColor()" [stateText]="tempText()" [decimals]="1" />
-            <app-ring label="Luftfeuchtigkeit" unit="% rF" [value]="s.hum" [min]="0" [max]="100"
-                      [color]="humColor()" [stateText]="humText()" [decimals]="0" />
-          </div>
-
-          <div class="tiles">
-            <div class="tile">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <rect x="3" y="8" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
-                <rect x="20" y="11" width="2" height="3" rx="1" fill="currentColor" />
-              </svg>
-              <b [class.low]="s.battery !== null && s.battery < 20">{{ s.battery === null ? '–' : s.battery + ' %' }}</b>
-              <span>Batterie</span>
-            </div>
-            <div class="tile">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <path d="M4 19v-3M9 19v-6M14 19v-9M19 19V6" fill="none" stroke="currentColor"
-                      stroke-width="2.2" stroke-linecap="round" />
-              </svg>
-              <b>{{ s.rssi === null ? '–' : s.rssi + ' dBm' }}</b>
-              <span>Signal</span>
-            </div>
-            <button type="button" class="tile tile-btn" (click)="bt.readVersion(s.id)" [disabled]="s.versionBusy"
-                    aria-label="Firmware-Version vom Sensor lesen">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
-                <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor"
-                      stroke-width="1.8" stroke-linecap="round" />
-              </svg>
-              <b>{{ s.versionBusy ? '…' : (s.version ?? 'lesen') }}</b>
-              <span>Version</span>
-            </button>
-          </div>
-
-          <p class="updated">{{ ageText() }}</p>
-        </section>
-      </div>
+        } @else {
+          <app-history />
+        }
+      } @else {
+        <div class="card empty">
+          <h2>Noch kein Sensor verbunden</h2>
+          <p>Wähle einmalig deinen SwitchBot-Sensor aus. Danach erscheinen Temperatur und Luftfeuchtigkeit live.</p>
+          <button class="btn primary" type="button" (click)="bt.addSensor()">Sensor hinzufügen</button>
+        </div>
+      }
     }
   }
 </div>

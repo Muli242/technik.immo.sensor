@@ -24,4 +24,24 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-button, select { font: inherit; color: inherit; }
+button, select, input { font: inherit; color: inherit; }
+
+.card { background: var(--card); border-radius: 16px; padding: 18px 12px 14px; }
+
+.btn {
+  height: 44px; padding: 0 18px; border-radius: 10px; border: 0.5px solid var(--line);
+  background: transparent; cursor: pointer; font-size: 15px; font-weight: 500;
+}
+.btn.primary { background: var(--acc); border-color: var(--acc); color: #06231f; }
+
+.icon-btn {
+  width: 36px; height: 36px; display: grid; place-items: center; background: transparent;
+  border: 0; border-radius: 10px; color: var(--mut); cursor: pointer; flex: none;
+}
+.icon-btn:hover { background: var(--card); }
+
+.chip {
+  height: 34px; padding: 0 14px; border-radius: 17px; border: 0.5px solid var(--line);
+  background: transparent; color: var(--mut); font-size: 13px; cursor: pointer;
+}
+.chip.on { background: var(--acc); border-color: var(--acc); color: #06231f; font-weight: 500; }

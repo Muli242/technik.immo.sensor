@@ -1,0 +1,36 @@
+<div class="chips" role="group" aria-label="Zeitraum">
+  @for (r of ranges; track r.id) {
+    <button type="button" class="chip" [class.on]="range() === r.id" (click)="range.set(r.id)">{{ r.label }}</button>
+  }
+  <span class="spacer"></span>
+  <button type="button" class="chip" (click)="exportCsv()">CSV</button>
+</div>
+
+@if (data().temp.length < 2) {
+  <div class="card empty">
+    <h2>Noch zu wenige Daten</h2>
+    <p>Der Verlauf wird aufgezeichnet, solange die App geöffnet ist. Lass sie ein paar Minuten laufen, dann erscheint hier das Diagramm.</p>
+  </div>
+} @else {
+  <div class="card block">
+    <div class="head">
+      <span class="title">Temperatur</span>
+      @if (tempStats(); as st) {
+        <span class="stats">Min {{ fmt(st.min, 1) }} · Ø {{ fmt(st.avg, 1) }} · Max {{ fmt(st.max, 1) }} °C</span>
+      }
+    </div>
+    <app-chart [points]="data().temp" [end]="data().end" [rangeMs]="rangeMs()"
+               color="#3fd0c0" unit="°C" [decimals]="1" [minSpan]="2" />
+  </div>
+
+  <div class="card block">
+    <div class="head">
+      <span class="title">Luftfeuchtigkeit</span>
+      @if (humStats(); as st) {
+        <span class="stats">Min {{ fmt(st.min, 0) }} · Ø {{ fmt(st.avg, 0) }} · Max {{ fmt(st.max, 0) }} %</span>
+      }
+    </div>
+    <app-chart [points]="data().hum" [end]="data().end" [rangeMs]="rangeMs()"
+               color="#5aa9ff" unit="%" [decimals]="0" [minSpan]="10" />
+  </div>
+}

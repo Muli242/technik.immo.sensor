@@ -1,6 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { HistoryComponent } from './history.component';
 import { RingComponent } from './ring.component';
+import { SettingsComponent } from './settings.component';
+import { SettingsService } from './settings.service';
 import { Sensor, SwitchbotService } from './switchbot.service';
+
+type View = 'overview' | 'history' | 'settings';
 
 const COLOR_COLD = '#5aa9ff';
 const COLOR_OK = '#3fd0c0';
@@ -10,13 +15,16 @@ const COLOR_WARN = '#ffb84d';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RingComponent],
+  imports: [RingComponent, HistoryComponent, SettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
 export class AppComponent {
   readonly bt = inject(SwitchbotService);
+  private readonly settings = inject(SettingsService);
+
+  readonly view = signal<View>('overview');
   readonly sel = this.bt.selected;
 
   readonly ageSec = computed(() => {
@@ -39,26 +47,30 @@ export class AppComponent {
 
   readonly tempColor = computed(() => {
     const t = this.sel()?.temp ?? null;
+    const p = this.settings.prefs();
     if (t === null) return COLOR_OK;
-    return t < 18 ? COLOR_COLD : t > 24 ? COLOR_WARM : COLOR_OK;
+    return t < p.tempMin ? COLOR_COLD : t > p.tempMax ? COLOR_WARM : COLOR_OK;
   });
 
   readonly tempText = computed(() => {
     const t = this.sel()?.temp ?? null;
+    const p = this.settings.prefs();
     if (t === null) return '';
-    return t < 18 ? 'eher kühl' : t > 24 ? 'warm' : 'angenehm';
+    return t < p.tempMin ? 'eher kühl' : t > p.tempMax ? 'warm' : 'angenehm';
   });
 
   readonly humColor = computed(() => {
     const h = this.sel()?.hum ?? null;
+    const p = this.settings.prefs();
     if (h === null) return COLOR_OK;
-    return h >= 40 && h <= 60 ? COLOR_OK : COLOR_WARN;
+    return h >= p.humMin && h <= p.humMax ? COLOR_OK : COLOR_WARN;
   });
 
   readonly humText = computed(() => {
     const h = this.sel()?.hum ?? null;
+    const p = this.settings.prefs();
     if (h === null) return '';
-    return h < 40 ? 'zu trocken' : h > 60 ? 'zu feucht' : 'im Komfortbereich';
+    return h < p.humMin ? 'zu trocken' : h > p.humMax ? 'zu feucht' : 'im Komfortbereich';
   });
 
   fmt(value: number | null, decimals = 1): string {

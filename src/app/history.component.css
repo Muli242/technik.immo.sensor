@@ -1,0 +1,13 @@
+:host { display: block; }
+
+.chips { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.spacer { flex: 1; }
+
+.empty { padding: 18px; }
+.empty h2 { margin: 0 0 6px; font-size: 17px; font-weight: 500; }
+.empty p { margin: 0; color: var(--mut); font-size: 14px; line-height: 1.5; }
+
+.block { padding: 14px 12px 8px; margin-bottom: 12px; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 4px 8px; flex-wrap: wrap; }
+.title { font-size: 14px; font-weight: 500; }
+.stats { font-size: 12px; color: var(--mut); }

@@ -1,4 +1,4 @@
-const CACHE = 'raumklima-v1';
+const CACHE = 'raumklima-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -13,12 +13,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Stale-while-revalidate: sofort aus dem Cache, im Hintergrund aktualisieren.
-// So startet die App auch ohne Netz; eine neue Version erscheint beim nächsten Start.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
 
+  // Seitenaufrufe: zuerst das Netz (neue Version sofort), ohne Netz aus dem Cache.
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || caches.match('./') || Response.error())),
+    );
+    return;
+  }
+
+  // Übrige Dateien (mit Hash im Namen): aus dem Cache, im Hintergrund aktualisieren.
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(req);
