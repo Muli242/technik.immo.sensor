@@ -25,4 +25,4 @@ npm install
 npm start
 ```
 
-`sensortest.html` (im Ordner `public`) ist die einfache Testseite zum Prüfen der Rohdaten.
+`sensortest.html` (im Ordner `public`) ist die einfache Testseite zum Prüfen der Rohdaten...
