@@ -66,23 +66,8 @@
 
 .updated { text-align: center; font-size: 12px; color: var(--mut); margin: 14px 0 0; }
 
-.all { margin-top: 22px; }
-.all-title { font-size: 12px; color: var(--mut); margin: 0 4px 8px; text-transform: uppercase; letter-spacing: 0.06em; }
-.all-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.dev {
-  background: var(--card); border: 0.5px solid transparent; border-radius: 12px; padding: 12px;
-  display: flex; flex-direction: column; gap: 6px; text-align: left; cursor: pointer; min-width: 0;
-}
-.dev.active { border-color: var(--acc); background: var(--card-2); }
-.dev-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.dev-dot { width: 8px; height: 8px; border-radius: 50%; background: #5b6b82; flex: none; }
-.dev-dot.live { background: var(--acc); }
-.dev-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dev-vals { font-size: 13px; color: var(--mut); }
-.dev-vals b { font-size: 20px; font-weight: 500; color: var(--txt); }
-.sep { display: inline-block; width: 1px; height: 14px; background: var(--line); margin: 0 8px; vertical-align: -1px; }
-.add-card { align-items: center; justify-content: center; color: var(--acc); border: 0.5px dashed var(--line); background: transparent; font-size: 13px; }
-.plus { font-size: 22px; line-height: 1; }
+.offline { padding: 16px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.offline p { margin: 0; font-size: 14px; color: var(--mut); line-height: 1.4; flex: 1; min-width: 180px; }
 
 @media (min-width: 900px) {
   .app { padding-bottom: 32px; }
@@ -92,9 +77,7 @@
   .nav button { flex-direction: row; gap: 8px; padding: 8px 16px; border-radius: 10px; font-size: 14px; }
   .nav button.on { background: var(--card); }
   .picker { max-width: 420px; }
-  .overview { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 28px; align-items: start; }
-  .all { margin-top: 0; }
-  .all-grid { grid-template-columns: 1fr; }
+  .overview { max-width: 720px; }
   .detail-head h1 { font-size: 24px; }
   .gauges { padding: 28px 24px 22px; gap: 24px; }
 }

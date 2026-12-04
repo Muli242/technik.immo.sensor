@@ -55,6 +55,19 @@ export class HistoryService {
     return { temp, hum };
   }
 
+  /** Übernimmt den Verlauf unter einem neuen Schlüssel (z. B. von der Geräte-ID auf die MAC-Adresse). */
+  move(from: string, to: string): void {
+    if (from === to) return;
+    const source = this.rows(from);
+    if (source.length === 0) return;
+    const merged = [...source, ...this.rows(to)].sort((a, b) => a[0] - b[0]);
+    this.cache.set(to, merged);
+    save(KEY_PREFIX + to, merged);
+    this.cache.delete(from);
+    removeKey(KEY_PREFIX + from);
+    this.version.update((v) => v + 1);
+  }
+
   clear(id: string): void {
     this.cache.delete(id);
     removeKey(KEY_PREFIX + id);

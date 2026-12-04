@@ -14,6 +14,18 @@ export interface Reading {
   typeByte: number | null;
 }
 
+/** Die ersten 6 Bytes der Hersteller-Daten sind die MAC-Adresse des Sensors, z. B. "FE:B6:47:AC:70:1A". */
+export function macFromManufacturer(manufacturer: Uint8Array | null): string | null {
+  if (!manufacturer || manufacturer.length < 6) return null;
+  return Array.from(manufacturer.slice(0, 6))
+    .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
+    .join(':');
+}
+
+export function macToBytes(mac: string): Uint8Array {
+  return new Uint8Array(mac.split(':').map((h) => parseInt(h, 16)));
+}
+
 export function decodeAdvertisement(
   service: Uint8Array | null,
   manufacturer: Uint8Array | null,

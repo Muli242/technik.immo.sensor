@@ -61,7 +61,7 @@
             <label for="dev">Gerät</label>
             <select id="dev" (change)="onSelect($event)">
               @for (d of bt.sensors(); track d.id) {
-                <option [value]="d.id" [selected]="d.id === s.id">{{ d.name }}</option>
+                <option [value]="d.id" [selected]="d.id === s.id">{{ d.name }}{{ d.connected ? '' : ' · nicht verbunden' }}</option>
               }
             </select>
           </div>
@@ -84,6 +84,13 @@
                   </svg>
                 </button>
               </div>
+
+              @if (!s.connected) {
+                <div class="card offline">
+                  <p>Dieser Sensor ist gemerkt, aber gerade nicht verbunden.</p>
+                  <button type="button" class="btn primary" (click)="bt.reconnect(s.id)">Verbinden</button>
+                </div>
+              }
 
               <div class="card gauges" [class.stale]="!live()">
                 <app-ring label="Temperatur" unit="°C" [value]="s.temp" [min]="-10" [max]="40"
@@ -122,25 +129,6 @@
               </div>
 
               <p class="updated">{{ ageText() }}</p>
-            </section>
-
-            <section class="all" aria-label="Alle Geräte">
-              <div class="all-title">Alle Geräte</div>
-              <div class="all-grid">
-                @for (d of bt.sensors(); track d.id) {
-                  <button type="button" class="dev" [class.active]="d.id === s.id" (click)="bt.select(d.id)">
-                    <span class="dev-top">
-                      <span class="dev-dot" [class.live]="bt.isLive(d)"></span>
-                      <span class="dev-name">{{ d.name }}</span>
-                    </span>
-                    <span class="dev-vals"><b>{{ fmt(d.temp) }}</b> °C<i class="sep"></i><b>{{ fmt(d.hum, 0) }}</b> %</span>
-                  </button>
-                }
-                <button type="button" class="dev add-card" (click)="bt.addSensor()">
-                  <span class="plus">+</span>
-                  <span>Sensor hinzufügen</span>
-                </button>
-              </div>
             </section>
           </div>
         } @else {

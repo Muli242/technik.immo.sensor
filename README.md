@@ -18,6 +18,14 @@ Die Basis-Adresse steht in `package.json` (Skript `build`, `--base-href`). Bei e
 3. Falls eine Meldung zu Bluetooth-Paketen erscheint: in Chrome unter `chrome://flags` die Option
    "Experimental Web Platform features" aktivieren.
 
+## Gemerkte Sensoren
+
+Die App erkennt jeden Sensor an seiner MAC-Adresse (die ersten 6 Bytes der Hersteller-Daten im Bluetooth-Paket)
+und speichert MAC, Name, Version und letzte Chrome-Geräte-ID. Beim Start erscheinen alle gemerkten Sensoren sofort.
+Chrome vergibt die Geräte-ID selbst und kann sie ändern; über die MAC wird der Sensor trotzdem wiedererkannt.
+Findet Chrome einen Sensor beim Start nicht selbst, zeigt die Übersicht einen Button "Verbinden"
+(der Auswahldialog zeigt dann nur diesen einen Sensor).
+
 ## Lokal entwickeln
 
 ```

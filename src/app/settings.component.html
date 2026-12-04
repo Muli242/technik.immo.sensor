@@ -5,8 +5,9 @@
       <div class="row">
         <div class="info">
           <span class="name">{{ s.name }}</span>
+          <span class="meta">MAC {{ bt.macOf(s) ?? 'wird ermittelt …' }}</span>
           <span class="meta">
-            {{ s.version ?? 'Version unbekannt' }}
+            {{ s.connected ? 'verbunden' : 'nicht verbunden' }} · {{ s.version ?? 'Version unbekannt' }}
             @if (s.battery !== null) { · {{ s.battery }} % Batterie }
           </span>
         </div>
@@ -29,8 +30,8 @@
   </div>
   <button type="button" class="btn primary wide" (click)="bt.addSensor()">Sensor hinzufügen</button>
   <p class="hint">
-    Chrome zeigt bei jedem Hinzufügen die SwitchBot-Geräte in Reichweite. Jeden Sensor wählst du einmal aus,
-    danach merkt sich die App ihn (je nach Chrome-Version auch nach einem Neustart).
+    Die App merkt sich jeden Sensor über seine MAC-Adresse samt Name und Version und sucht ihn beim Start
+    wieder. Findet Chrome ihn nicht von selbst, erscheint auf der Übersicht ein Button "Verbinden".
   </p>
 </section>
 
