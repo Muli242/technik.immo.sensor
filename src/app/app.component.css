@@ -3,8 +3,8 @@
 .app {
   max-width: 1100px;
   margin: 0 auto;
-  padding: calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
-    calc(96px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  padding: calc(14px + var(--inset-top)) calc(16px + var(--inset-right))
+    calc(96px + var(--inset-bottom)) calc(16px + var(--inset-left));
 }
 
 .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
@@ -26,7 +26,7 @@
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   display: grid; grid-template-columns: repeat(3, 1fr);
   background: rgba(15, 27, 45, 0.97); border-top: 0.5px solid var(--line);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  padding: 6px 8px calc(6px + var(--inset-bottom));
 }
 .nav button {
   background: none; border: 0; color: var(--mut); cursor: pointer;
@@ -95,3 +95,19 @@
 .dots { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
 .dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--mut); opacity: 0.4; }
 .dots span.on { background: var(--accent, #3fd0c0); opacity: 1; }
+
+.backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(5, 10, 20, 0.72); display: flex; align-items: flex-end; justify-content: center; }
+.sheet {
+  width: 100%; max-width: 480px; background: var(--bg-2); border-radius: 18px 18px 0 0; border: 0.5px solid var(--line);
+  padding: 18px 16px calc(16px + var(--inset-bottom)); display: flex; flex-direction: column; gap: 10px;
+}
+.sheet h2 { margin: 0 0 4px; font-size: 17px; font-weight: 500; }
+.sheet-hint { margin: 6px 0 10px; font-size: 14px; color: var(--mut); line-height: 1.45; }
+.nearby {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
+  background: var(--card); color: var(--txt); border: 0; border-radius: 12px; padding: 12px 14px;
+}
+.nearby-main { display: flex; flex-direction: column; gap: 2px; }
+.nearby-main b { font-weight: 500; font-size: 15px; }
+.nearby-main small { font-size: 11px; color: var(--mut); }
+.nearby-val { font-size: 14px; color: var(--acc); white-space: nowrap; }

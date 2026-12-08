@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { NativeAdvertisement, isNative, nativeReadVersionBytes, nativeScanStart, nativeScanStop } from './ble-native';
 import { decodeAdvertisement, macFromManufacturer, macToBytes } from './decode';
 import { HistoryService } from './history.service';
 import { load, save } from './storage';
@@ -32,6 +33,16 @@ interface Known {
   deviceId: string | null;
 }
 
+/** Ein Sensor in Reichweite, der noch nicht in der App ist (nur native App). */
+export interface Nearby {
+  mac: string;
+  deviceId: string;
+  temp: number | null;
+  hum: number | null;
+  rssi: number | null;
+  lastSeen: number;
+}
+
 const SB_COMPANY = 0x0969;
 const SB_SERVICE = '0000fd3d-0000-1000-8000-00805f9b34fb';
 const SB_GATT = 'cba20d00-224d-11e6-9fb8-0002a5d5c51b';
@@ -54,10 +65,26 @@ function toBytes(dv: DataView | null | undefined): Uint8Array | null {
 
 @Injectable({ providedIn: 'root' })
 export class SwitchbotService {
-  readonly supported = typeof navigator !== 'undefined' && !!(navigator as any).bluetooth;
-  /** Ob Chrome zuvor freigegebene Sensoren ohne neuen Auswahldialog wieder herausgibt (getDevices). */
+  /** true in der nativen Android-App (eigene Bluetooth-Suche), false im Browser (Web Bluetooth). */
+  readonly native = isNative;
+  readonly supported = isNative || (typeof navigator !== 'undefined' && !!(navigator as any).bluetooth);
+  /** Ob Sensoren ohne neuen Auswahldialog wiedergefunden werden können. */
   readonly autoSupported =
-    typeof navigator !== 'undefined' && typeof (navigator as any).bluetooth?.getDevices === 'function';
+    isNative ||
+    (typeof navigator !== 'undefined' && typeof (navigator as any).bluetooth?.getDevices === 'function');
+
+  /** Native App: Bluetooth-Suche läuft. */
+  readonly scanning = signal(false);
+  /** Native App: Dialog "Sensor hinzufügen" offen. */
+  readonly picker = signal(false);
+  /** Native App: alle zuletzt gesehenen Sensoren, die noch nicht hinzugefügt sind. */
+  private readonly nearbyRaw = signal<Nearby[]>([]);
+  readonly nearby = computed(() => {
+    const known = new Set(this.sensors().map((s) => s.id));
+    return this.nearbyRaw()
+      .filter((n) => !known.has(n.mac) && this.now() - n.lastSeen < 30000)
+      .sort((a, b) => (b.rssi ?? -200) - (a.rssi ?? -200));
+  });
 
   readonly sensors = signal<Sensor[]>([]);
   readonly selectedId = signal<string | null>(load<string | null>(SELECTED_KEY, null));
@@ -81,6 +108,8 @@ export class SwitchbotService {
   private readonly legacyVersions = load<Record<string, string>>(LEGACY_VERSIONS_KEY, {});
   private hidden = load<string[]>(HIDDEN_KEY, []);
   private connecting = false;
+  private lastAdvertisement = 0;
+  private lastNearbyPush = 0;
 
   constructor() {
     // Gemerkte Sensoren stehen sofort in der Liste, auch bevor sie wiedergefunden wurden.
@@ -91,12 +120,19 @@ export class SwitchbotService {
     // Automatisch koppeln: beim Start, beim Zurückkehren in die App und solange der gewählte Sensor fehlt.
     void this.autoConnect();
     setInterval(() => {
+      if (this.native) {
+        // Suche läuft nicht oder liefert seit einer Minute nichts: neu starten
+        if (!this.scanning() || Date.now() - this.lastAdvertisement > 60000) void this.startScan(true);
+        return;
+      }
       const s = this.selected();
       if (s && !this.isLive(s)) void this.autoConnect();
     }, RETRY_MS);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') void this.autoConnect();
+        if (document.visibilityState !== 'visible') return;
+        if (this.native) void this.startScan(true);
+        else void this.autoConnect();
       });
       window.addEventListener('pageshow', () => void this.autoConnect());
     }
@@ -141,6 +177,10 @@ export class SwitchbotService {
    * Läuft ohne Auswahldialog; was Chrome nicht herausgibt, bleibt über "Verbinden" erreichbar.
    */
   async autoConnect(): Promise<void> {
+    if (this.native) {
+      if (!this.scanning()) await this.startScan(false);
+      return;
+    }
     const bt = (navigator as any).bluetooth;
     if (!bt || typeof bt.getDevices !== 'function' || this.connecting) return;
     this.connecting = true;
@@ -163,6 +203,88 @@ export class SwitchbotService {
     }
   }
 
+  /** Native App: startet die Bluetooth-Suche (mit restart=true wird eine laufende Suche neu gestartet). */
+  async startScan(restart: boolean): Promise<void> {
+    if (!this.native || this.connecting) return;
+    this.connecting = true;
+    try {
+      if (restart) await nativeScanStop();
+      await nativeScanStart((a) => this.onNativeAdvertisement(a));
+      this.lastAdvertisement = Date.now();
+      this.scanning.set(true);
+      this.sensors.update((l) => l.map((s) => ({ ...s, watching: true })));
+    } catch (e: any) {
+      this.scanning.set(false);
+      this.sensors.update((l) => l.map((s) => ({ ...s, watching: false })));
+      this.error.set(
+        'Bluetooth-Suche nicht möglich. Bitte Bluetooth einschalten und für die App "Geräte in der Nähe" erlauben (Einstellungen → Apps → Raumklima → Berechtigungen). ' +
+          (e?.message ?? ''),
+      );
+    } finally {
+      this.connecting = false;
+    }
+  }
+
+  /** Native App: verarbeitet ein Paket der Suche. */
+  private onNativeAdvertisement(a: NativeAdvertisement): void {
+    this.lastAdvertisement = Date.now();
+    const reading = decodeAdvertisement(a.service, a.manufacturer);
+    const mac = macFromManufacturer(a.manufacturer);
+    // Nur Indoor/Outdoor Thermo-Hygrometer (Typ 0x77); andere SwitchBot-Geräte ignorieren.
+    if (!mac || (reading.typeByte !== null && reading.typeByte !== 0x77)) return;
+
+    const sensor = this.sensors().find((s) => s.id === mac);
+    if (!sensor) {
+      if (reading.temp === null || reading.hum === null) return;
+      const entry: Nearby = {
+        mac,
+        deviceId: a.deviceId,
+        temp: reading.temp,
+        hum: reading.hum,
+        rssi: a.rssi,
+        lastSeen: Date.now(),
+      };
+      const list = this.nearbyRaw();
+      const isNew = !list.some((n) => n.mac === mac);
+      // Die Liste nur bei neuen Sensoren oder höchstens einmal pro Sekunde aktualisieren.
+      if (isNew || (this.picker() && Date.now() - this.lastNearbyPush > 1000)) {
+        this.lastNearbyPush = Date.now();
+        this.nearbyRaw.set([...list.filter((n) => n.mac !== mac), entry]);
+      }
+      return;
+    }
+
+    const patch: Partial<Sensor> = { deviceId: a.deviceId, rssi: a.rssi, watching: true };
+    if (reading.temp !== null && reading.hum !== null) {
+      patch.temp = reading.temp;
+      patch.hum = reading.hum;
+      patch.lastSeen = Date.now();
+      this.history.record(mac, reading.temp, reading.hum);
+    }
+    if (reading.battery !== null) patch.battery = reading.battery;
+    this.patch(mac, patch);
+  }
+
+  /** Native App: Sensor aus dem Dialog übernehmen. */
+  addNearby(mac: string): void {
+    const found = this.nearbyRaw().find((n) => n.mac === mac);
+    if (!found || this.sensors().some((s) => s.id === mac)) return;
+    const sensor = {
+      ...this.blank(mac, 'Sensor ' + (this.sensors().length + 1), found.deviceId, null),
+      watching: true,
+      temp: found.temp,
+      hum: found.hum,
+      rssi: found.rssi,
+      lastSeen: found.lastSeen,
+    };
+    this.sensors.update((l) => [...l, sensor]);
+    this.nearbyRaw.update((l) => l.filter((n) => n.mac !== mac));
+    this.persistKnown();
+    this.setSelected(mac);
+    this.picker.set(false);
+    void this.readVersion(mac);
+  }
+
   private unhide(deviceId: string): void {
     if (this.hidden.includes(deviceId)) {
       this.hidden = this.hidden.filter((h) => h !== deviceId);
@@ -173,6 +295,11 @@ export class SwitchbotService {
   /** Neuen Sensor über den Auswahldialog von Chrome hinzufügen. */
   async addSensor(): Promise<void> {
     this.error.set(null);
+    if (this.native) {
+      this.picker.set(true);
+      if (!this.scanning()) await this.startScan(false);
+      return;
+    }
     const bt = (navigator as any).bluetooth;
     if (!bt) {
       this.error.set('Dieser Browser unterstützt kein Web Bluetooth. Bitte Chrome auf Android verwenden.');
@@ -203,6 +330,10 @@ export class SwitchbotService {
   /** Gemerkten Sensor erneut verbinden: Der Dialog zeigt nur dieses eine Gerät (Filter auf die MAC). */
   async reconnect(id: string): Promise<void> {
     this.error.set(null);
+    if (this.native) {
+      await this.startScan(true);
+      return;
+    }
     const bt = (navigator as any).bluetooth;
     const sensor = this.sensors().find((s) => s.id === id);
     const mac = sensor ? this.macOf(sensor) : null;
@@ -299,6 +430,25 @@ export class SwitchbotService {
   async readVersion(id: string): Promise<void> {
     const sensor = this.sensors().find((s) => s.id === id);
     const deviceId = sensor?.deviceId ?? null;
+    if (this.native) {
+      if (!deviceId) {
+        this.error.set('Version kann nur gelesen werden, wenn der Sensor in Reichweite ist.');
+        return;
+      }
+      this.patch(id, { versionBusy: true });
+      try {
+        const response = await nativeReadVersionBytes(deviceId);
+        if (response.length >= 3 && response[0] === 1) {
+          this.patch(id, { version: 'V' + (response[2] / 10).toFixed(1), battery: response[1] & 0x7f });
+          this.persistKnown();
+        }
+      } catch (e: any) {
+        this.error.set('Version konnte nicht gelesen werden: ' + (e?.message ?? e));
+      } finally {
+        this.patch(id, { versionBusy: false });
+      }
+      return;
+    }
     const device = deviceId ? this.handles.get(deviceId) : null;
     if (!deviceId || !device?.gatt) {
       this.error.set('Version kann nur gelesen werden, wenn der Sensor verbunden ist.');

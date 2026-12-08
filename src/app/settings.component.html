@@ -35,6 +35,20 @@
   </p>
 </section>
 
+@if (bt.native) {
+<section class="group">
+  <h2>Bluetooth</h2>
+  <div class="card list">
+    <div class="row"><div class="info">
+      <span class="name">Suche nach Sensoren</span>
+      <span class="meta">{{ bt.scanning() ? 'aktiv' : 'nicht aktiv' }} · gemerkte Sensoren werden automatisch verbunden</span>
+    </div></div>
+  </div>
+  @if (!bt.scanning()) {
+    <button type="button" class="btn primary wide" (click)="bt.startScan(true)">Suche starten</button>
+  }
+</section>
+} @else {
 <section class="group">
   <h2>Automatisches Koppeln</h2>
   <div class="card list">
@@ -57,6 +71,7 @@
     </p>
   }
 </section>
+}
 
 <section class="group">
   <h2>Komfortbereiche</h2>

@@ -33,6 +33,18 @@ Findet Chrome einen Sensor beim Start nicht selbst, zeigt die Übersicht einen B
 - **App-Verhalten:** Kein Markieren, kein Kopier-/Auswählen-Menü, kein Zoomen, keine Lang-Druck-Menüs (Eingabefelder ausgenommen).
 - **Wischen:** Auf der Übersicht nach links wischen = nächster Sensor, nach rechts = voriger (am Ende von vorn). Der Sensor wird angezeigt und die Kopplung automatisch versucht.
 
+## Android-App (APK) – ab 0.5
+
+Dieselbe Oberfläche läuft zusätzlich als native App (Capacitor). Sie sucht Sensoren selbst per Bluetooth, ganz ohne Chrome-Flags und ohne Auswahldialog.
+
+- Der GitHub-Workflow baut bei jedem Push zusätzlich die APK und legt sie unter **Releases → latest → Raumklima.apk** ab:
+  https://github.com/Muli242/technik.immo.sensor/releases/latest/download/Raumklima.apk
+- Auf dem Handy herunterladen und installieren (Android fragt einmal nach "Unbekannte Apps installieren"). Beim ersten Start "Geräte in der Nähe" erlauben.
+- Sensoren hinzufügen: "+" zeigt alle Thermo-Hygrometer in Reichweite, antippen übernimmt sie.
+- Updates: Die App meldet "Neue Version verfügbar"; "Aktualisieren" lädt die neue APK, die man über die alte installiert (gleiche Signatur, Daten bleiben erhalten).
+- Der Schlüssel zum Signieren liegt in `android-signing/`. Er ist nur für diese private App gedacht; wer ihn hat, kann Updates signieren.
+- Der Ordner `android/` wird beim Bauen erzeugt (`scripts/prepare-android.py`) und gehört nicht ins Repository.
+
 ## Lokal entwickeln
 
 ```

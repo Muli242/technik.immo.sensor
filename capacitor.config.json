@@ -1,0 +1,9 @@
+{
+  "appId": "de.muli242.raumklima",
+  "appName": "Raumklima",
+  "webDir": "dist/raumklima-app/browser",
+  "backgroundColor": "#0b1626",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,6 +1,7 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
+import { isNative } from './app/ble-native';
 
 bootstrapApplication(AppComponent, appConfig).catch((err) => console.error(err));
 
@@ -17,7 +18,8 @@ document.addEventListener('selectstart', (e) => {
 });
 document.addEventListener('dragstart', (e) => e.preventDefault());
 
-if ('serviceWorker' in navigator) {
+// In der nativen App stecken alle Dateien im Paket, dort braucht es keinen Service Worker.
+if (!isNative && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {
       /* Offline-Betrieb ist optional */

@@ -1,4 +1,9 @@
 :root {
+  /* Sichere Ränder (Statusleiste, Navigationsleiste); die native App liefert sie über --safe-area-inset-* */
+  --inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --inset-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --inset-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
   --bg: #0b1626;
   --bg-2: #0f1b2d;
   --card: #16263d;

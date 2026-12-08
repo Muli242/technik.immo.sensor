@@ -170,4 +170,27 @@
       }
     }
   }
+
+  @if (bt.picker()) {
+    <div class="backdrop" (click)="bt.picker.set(false)">
+      <div class="sheet" role="dialog" aria-label="Sensor hinzufügen" (click)="$event.stopPropagation()">
+        <h2>Sensor hinzufügen</h2>
+        @for (n of bt.nearby(); track n.mac) {
+          <button type="button" class="nearby" (click)="bt.addNearby(n.mac)">
+            <span class="nearby-main">
+              <b>Thermo-Hygrometer</b>
+              <small>{{ n.mac }} · {{ n.rssi === null ? '–' : n.rssi + ' dBm' }}</small>
+            </span>
+            <span class="nearby-val">{{ fmt(n.temp) }} °C · {{ fmt(n.hum, 0) }} %</span>
+          </button>
+        } @empty {
+          <p class="sheet-hint">
+            @if (bt.scanning()) { Suche läuft … Sensor in die Nähe halten, es dauert einige Sekunden. }
+            @else { Die Suche ist nicht aktiv. Bitte Bluetooth einschalten und die Berechtigung "Geräte in der Nähe" erteilen. }
+          </p>
+        }
+        <button type="button" class="btn wide" (click)="bt.picker.set(false)">Schließen</button>
+      </div>
+    </div>
+  }
 </div>

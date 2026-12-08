@@ -1,5 +1,10 @@
 import { Injectable, signal } from '@angular/core';
+import { isNative } from './ble-native';
 import { BUILD_ID } from './build-info';
+
+/** Veröffentlichungsadresse der Web-App (für den Versionsvergleich der nativen App) und Download der APK. */
+const WEB_VERSION_URL = 'https://muli242.github.io/technik.immo.sensor/version.json';
+const APK_URL = 'https://github.com/Muli242/technik.immo.sensor/releases/latest/download/Raumklima.apk';
 
 const CHECK_EVERY_MS = 15 * 60 * 1000;
 
@@ -30,7 +35,7 @@ export class UpdateService {
     if (!this.enabled || this.checking()) return this.available();
     this.checking.set(true);
     try {
-      const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      const res = await fetch((isNative ? WEB_VERSION_URL : 'version.json') + '?t=' + Date.now(), { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as { build?: unknown };
         this.lastCheck.set(Date.now());
@@ -48,6 +53,11 @@ export class UpdateService {
 
   /** Lädt die App neu. Seitenaufrufe holt der Service Worker zuerst aus dem Netz, also kommt die neue Version. */
   async apply(): Promise<void> {
+    if (isNative) {
+      // Native App: Eine neue Version ist eine neue APK-Datei, der Browser lädt sie herunter.
+      window.location.href = APK_URL;
+      return;
+    }
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
       await reg?.update();
