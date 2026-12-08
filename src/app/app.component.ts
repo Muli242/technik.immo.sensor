@@ -4,7 +4,7 @@ import { RingComponent } from './ring.component';
 import { SettingsComponent } from './settings.component';
 import { SettingsService } from './settings.service';
 import { swipeDirection } from './swipe';
-import { Sensor, SwitchbotService } from './switchbot.service';
+import { ALL_ID, Sensor, SwitchbotService } from './switchbot.service';
 import { UpdateService } from './update.service';
 
 type View = 'overview' | 'history' | 'settings';
@@ -32,10 +32,11 @@ export class AppComponent {
   readonly sel = this.bt.selected;
   /** Richtung der Einblend-Animation nach dem Wischen. */
   readonly slide = signal<'next' | 'prev' | null>(null);
-  readonly selectedIndex = computed(() => {
-    const s = this.sel();
-    return this.bt.sensors().findIndex((x) => x.id === s?.id);
-  });
+  readonly allId = ALL_ID;
+  readonly selectedIndex = computed(() =>
+    this.bt.cycle().indexOf(this.bt.showAll() ? ALL_ID : (this.sel()?.id ?? '')),
+  );
+  readonly anyLive = computed(() => this.bt.sensors().some((s) => this.bt.isLive(s)));
 
   readonly ageSec = computed(() => {
     const s = this.sel();
@@ -43,7 +44,9 @@ export class AppComponent {
     return Math.max(0, Math.round((this.bt.now() - s.lastSeen) / 1000));
   });
 
+  /** Statusanzeige oben: bei "Alle" live, sobald irgendein Sensor Daten liefert. */
   readonly live = computed(() => {
+    if (this.bt.showAll()) return this.anyLive();
     const age = this.ageSec();
     return age !== null && age < 120;
   });

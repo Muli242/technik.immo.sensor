@@ -43,6 +43,8 @@ Dieselbe Oberfläche läuft zusätzlich als native App (Capacitor). Sie sucht Se
 - Sensoren hinzufügen: "+" zeigt alle Thermo-Hygrometer in Reichweite, antippen übernimmt sie.
 - Updates: Die App meldet "Neue Version verfügbar"; "Aktualisieren" lädt die neue APK, die man über die alte installiert (gleiche Signatur, Daten bleiben erhalten).
 - Der Schlüssel zum Signieren liegt in `android-signing/`. Er ist nur für diese private App gedacht; wer ihn hat, kann Updates signieren.
+- Statusleiste: Die Symbole (Uhrzeit, Akku …) bleiben hell auf dem dunklen App-Hintergrund (`SystemBars.style = DARK` in `capacitor.config.json`).
+- Dropdown "Alle" (ab zwei Sensoren): zeigt alle Geräte in einer Tabelle; Teil der Wisch-Reihenfolge.
 - Der Ordner `android/` wird beim Bauen erzeugt (`scripts/prepare-android.py`) und gehört nicht ins Repository.
 
 ## Lokal entwickeln

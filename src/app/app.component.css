@@ -111,3 +111,19 @@
 .nearby-main b { font-weight: 500; font-size: 15px; }
 .nearby-main small { font-size: 11px; color: var(--mut); }
 .nearby-val { font-size: 14px; color: var(--acc); white-space: nowrap; }
+
+.all-table { padding: 8px 6px; }
+.all-table table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.all-table th { font-weight: 400; font-size: 11px; color: var(--mut); text-align: right; padding: 8px 4px; }
+.all-table th:first-child, .all-table td.nm { text-align: left; }
+.all-table td { padding: 11px 4px; text-align: right; border-top: 0.5px solid var(--line); white-space: nowrap; }
+.all-table td.nm { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.all-table td.low { color: var(--warn); }
+.all-table th:nth-child(1) { width: 30%; }
+.all-table th:nth-child(2), .all-table th:nth-child(3) { width: 11%; }
+.all-table th:nth-child(4) { width: 15%; }
+.all-table th:nth-child(5) { width: 11%; }
+.all-table th:nth-child(6) { width: 16%; }
+.all-table .dot { display: inline-block; margin-right: 6px; vertical-align: middle; }
+.all-table .dot.live { background: var(--acc); }
+.all-table tr { cursor: pointer; }

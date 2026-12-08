@@ -68,7 +68,10 @@
             <label for="dev">Gerät</label>
             <select id="dev" (change)="onSelect($event)">
               @for (d of bt.sensors(); track d.id) {
-                <option [value]="d.id" [selected]="d.id === s.id">{{ d.name }}{{ bt.isLive(d) ? '' : (d.watching ? ' · sucht …' : ' · nicht verbunden') }}</option>
+                <option [value]="d.id" [selected]="!bt.showAll() && d.id === s.id">{{ d.name }}{{ bt.isLive(d) ? '' : (d.watching ? ' · sucht …' : ' · nicht verbunden') }}</option>
+              }
+              @if (bt.sensors().length > 1) {
+                <option [value]="allId" [selected]="bt.showAll()">Alle</option>
               }
             </select>
           </div>
@@ -81,10 +84,33 @@
 
         @if (view() === 'overview') {
           <div class="overview">
-            @for (k of [s.id]; track k) {
+            @for (k of [bt.showAll() ? allId : s.id]; track k) {
             <section class="detail swipe" [class.in-next]="slide() === 'next'" [class.in-prev]="slide() === 'prev'"
                      (pointerdown)="swipeStart($event)" (pointerup)="swipeEnd($event)"
                      (pointercancel)="swipeCancel()" (animationend)="slide.set(null)">
+              @if (bt.showAll()) {
+                <div class="detail-head"><h1>Alle Geräte</h1></div>
+                <div class="card all-table">
+                  <table>
+                    <thead>
+                      <tr><th>Gerät</th><th>°C</th><th>% rF</th><th>Akku</th><th>dBm</th><th>Version</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (d of bt.sensors(); track d.id) {
+                        <tr (click)="bt.select(d.id)">
+                          <td class="nm"><span class="dot" [class.live]="bt.isLive(d)"></span>{{ d.name }}</td>
+                          <td>{{ fmt(d.temp) }}</td>
+                          <td>{{ fmt(d.hum, 0) }}</td>
+                          <td [class.low]="d.battery !== null && d.battery < 20">{{ d.battery === null ? '–' : d.battery + ' %' }}</td>
+                          <td>{{ d.rssi === null ? '–' : d.rssi }}</td>
+                          <td>{{ d.version ?? '–' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <p class="updated">Zeile antippen zeigt das einzelne Gerät.</p>
+              } @else {
               <div class="detail-head">
                 <h1>{{ s.name }}</h1>
                 <button type="button" class="icon-btn" aria-label="Gerät umbenennen" (click)="rename(s)">
@@ -147,10 +173,11 @@
               </div>
 
               <p class="updated">{{ ageText() }}</p>
+              }
 
               @if (bt.sensors().length > 1) {
                 <div class="dots" aria-hidden="true">
-                  @for (d of bt.sensors(); track d.id; let i = $index) {
+                  @for (d of bt.cycle(); track d; let i = $index) {
                     <span [class.on]="i === selectedIndex()"></span>
                   }
                 </div>
@@ -158,6 +185,8 @@
             </section>
             }
           </div>
+        } @else if (bt.showAll()) {
+          <div class="card offline"><p>Der Verlauf wird je Gerät angezeigt. Bitte oben ein einzelnes Gerät wählen.</p></div>
         } @else {
           <app-history />
         }

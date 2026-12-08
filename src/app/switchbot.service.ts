@@ -49,6 +49,8 @@ const SB_GATT = 'cba20d00-224d-11e6-9fb8-0002a5d5c51b';
 const SB_TX = 'cba20002-224d-11e6-9fb8-0002a5d5c51b';
 const SB_RX = 'cba20003-224d-11e6-9fb8-0002a5d5c51b';
 
+/** Sonderauswahl im Dropdown: alle Sensoren als Tabelle. */
+export const ALL_ID = 'all';
 const PENDING = 'pending:';
 const LIVE_MS = 120000;
 const RETRY_MS = 20000;
@@ -95,9 +97,19 @@ export class SwitchbotService {
     'watchAdvertisements' in (globalThis as any).BluetoothDevice.prototype;
   readonly now = signal(Date.now());
 
+  /** Einzelner gewählter Sensor (bei "Alle" der erste, die Ansicht zeigt dann die Tabelle). */
   readonly selected = computed(() => {
     const list = this.sensors();
     return list.find((s) => s.id === this.selectedId()) ?? list[0] ?? null;
+  });
+
+  /** "Alle" ist gewählt (nur sinnvoll ab zwei Sensoren). */
+  readonly showAll = computed(() => this.selectedId() === ALL_ID && this.sensors().length > 1);
+
+  /** Reihenfolge der Auswahl beim Wischen und im Dropdown: alle Sensoren, dann "Alle". */
+  readonly cycle = computed(() => {
+    const ids = this.sensors().map((s) => s.id);
+    return ids.length > 1 ? [...ids, ALL_ID] : ids;
   });
 
   private readonly history = inject(HistoryService);
@@ -356,17 +368,21 @@ export class SwitchbotService {
   /** Wählt einen Sensor aus (Dropdown, Wischen) und versucht ihn automatisch zu koppeln, falls er fehlt. */
   select(id: string): void {
     this.setSelected(id);
+    if (id === ALL_ID) {
+      if (!this.native) void this.autoConnect();
+      return;
+    }
     const sensor = this.sensors().find((s) => s.id === id);
     if (sensor && !this.isLive(sensor)) void this.autoConnect();
   }
 
   /** Wählt den nächsten (1) oder vorigen (-1) Sensor der Liste, am Ende geht es von vorn los. */
   step(delta: 1 | -1): void {
-    const list = this.sensors();
-    if (list.length < 2) return;
-    const current = this.selected();
-    const i = Math.max(0, list.findIndex((s) => s.id === current?.id));
-    this.select(list[(i + delta + list.length) % list.length].id);
+    const ids = this.cycle();
+    if (ids.length < 2) return;
+    const current = this.showAll() ? ALL_ID : this.selected()?.id;
+    const i = Math.max(0, ids.indexOf(current ?? ''));
+    this.select(ids[(i + delta + ids.length) % ids.length]);
   }
 
   private setSelected(id: string): void {
