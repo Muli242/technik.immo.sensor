@@ -62,6 +62,10 @@ export class SwitchbotService {
   readonly sensors = signal<Sensor[]>([]);
   readonly selectedId = signal<string | null>(load<string | null>(SELECTED_KEY, null));
   readonly error = signal<string | null>(null);
+  /** Anzahl der von Chrome freigegebenen Geräte beim letzten Suchlauf (null = noch nicht geprüft oder nicht möglich). */
+  readonly granted = signal<number | null>(null);
+  readonly canWatch = typeof (globalThis as any).BluetoothDevice !== 'undefined' &&
+    'watchAdvertisements' in (globalThis as any).BluetoothDevice.prototype;
   readonly now = signal(Date.now());
 
   readonly selected = computed(() => {
@@ -142,6 +146,7 @@ export class SwitchbotService {
     this.connecting = true;
     try {
       const devices: any[] = await bt.getDevices();
+      this.granted.set(devices.length);
       const first = this.selected()?.deviceId ?? null;
       devices.sort((a, b) => Number(b.id === first) - Number(a.id === first));
       for (const device of devices) {
