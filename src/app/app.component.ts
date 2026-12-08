@@ -3,7 +3,9 @@ import { HistoryComponent } from './history.component';
 import { RingComponent } from './ring.component';
 import { SettingsComponent } from './settings.component';
 import { SettingsService } from './settings.service';
+import { swipeDirection } from './swipe';
 import { Sensor, SwitchbotService } from './switchbot.service';
+import { UpdateService } from './update.service';
 
 type View = 'overview' | 'history' | 'settings';
 
@@ -22,10 +24,18 @@ const COLOR_WARN = '#ffb84d';
 })
 export class AppComponent {
   readonly bt = inject(SwitchbotService);
+  readonly update = inject(UpdateService);
   private readonly settings = inject(SettingsService);
+  private swipeStartPoint: { x: number; y: number; t: number } | null = null;
 
   readonly view = signal<View>('overview');
   readonly sel = this.bt.selected;
+  /** Richtung der Einblend-Animation nach dem Wischen. */
+  readonly slide = signal<'next' | 'prev' | null>(null);
+  readonly selectedIndex = computed(() => {
+    const s = this.sel();
+    return this.bt.sensors().findIndex((x) => x.id === s?.id);
+  });
 
   readonly ageSec = computed(() => {
     const s = this.sel();
@@ -78,6 +88,7 @@ export class AppComponent {
   }
 
   onSelect(event: Event): void {
+    this.slide.set(null);
     this.bt.select((event.target as HTMLSelectElement).value);
   }
 
@@ -86,5 +97,23 @@ export class AppComponent {
     if (name !== null && name.trim() !== '') {
       this.bt.rename(sensor.id, name.trim());
     }
+  }
+
+  swipeStart(e: PointerEvent): void {
+    this.swipeStartPoint = { x: e.clientX, y: e.clientY, t: Date.now() };
+  }
+
+  swipeEnd(e: PointerEvent): void {
+    const start = this.swipeStartPoint;
+    this.swipeStartPoint = null;
+    if (!start) return;
+    const dir = swipeDirection(e.clientX - start.x, e.clientY - start.y, Date.now() - start.t);
+    if (dir === 0 || this.bt.sensors().length < 2) return;
+    this.slide.set(dir === 1 ? 'next' : 'prev');
+    this.bt.step(dir);
+  }
+
+  swipeCancel(): void {
+    this.swipeStartPoint = null;
   }
 }

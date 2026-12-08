@@ -1,4 +1,7 @@
-const CACHE = 'raumklima-v2';
+// Die Kennung wird beim Veröffentlichen ersetzt. Dadurch ändert sich diese Datei mit jeder Version,
+// der Browser erkennt den neuen Service Worker und räumt den alten Cache auf.
+const BUILD = '__BUILD_ID__';
+const CACHE = 'raumklima-' + BUILD;
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -15,7 +18,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+
+  // Die Versionsprüfung muss immer beim Server nachfragen.
+  if (url.pathname.endsWith('/version.json')) return;
 
   // Seitenaufrufe: zuerst das Netz (neue Version sofort), ohne Netz aus dem Cache.
   if (req.mode === 'navigate') {

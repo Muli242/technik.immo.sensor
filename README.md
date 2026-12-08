@@ -26,6 +26,13 @@ Chrome vergibt die Geräte-ID selbst und kann sie ändern; über die MAC wird de
 Findet Chrome einen Sensor beim Start nicht selbst, zeigt die Übersicht einen Button "Verbinden"
 (der Auswahldialog zeigt dann nur diesen einen Sensor).
 
+## Neu in 0.4
+
+- **Automatisches Koppeln:** Beim Start, beim Aktualisieren der Seite, beim Zurückkehren in die App und alle 20 Sekunden (solange der gewählte Sensor fehlt) sucht die App die gemerkten Sensoren per Bluetooth. Der gewählte Sensor kommt zuerst. Voraussetzung ist, dass Chrome zuvor freigegebene Geräte wieder herausgibt (`getDevices`); ggf. chrome://flags → "Experimental Web Platform features" aktivieren. Sonst bleibt der Button "Verbinden".
+- **Update-Hinweis:** Die App vergleicht ihre Build-Kennung mit `version.json` auf dem Server (beim Start, alle 15 Minuten, beim Zurückkehren) und zeigt oben "Neue Version verfügbar". Das funktioniert nur für Builds aus dem GitHub-Workflow. Zusätzlich: Einstellungen → App → "Nach Update suchen".
+- **App-Verhalten:** Kein Markieren, kein Kopier-/Auswählen-Menü, kein Zoomen, keine Lang-Druck-Menüs (Eingabefelder ausgenommen).
+- **Wischen:** Auf der Übersicht nach links wischen = nächster Sensor, nach rechts = voriger (am Ende von vorn). Der Sensor wird angezeigt und die Kopplung automatisch versucht.
+
 ## Lokal entwickeln
 
 ```

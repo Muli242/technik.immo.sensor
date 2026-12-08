@@ -22,6 +22,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Build-Kennung setzen
+        run: |
+          BUILD="${GITHUB_SHA::7}"
+          sed -i "s/__BUILD_ID__/${BUILD}/g" src/app/build-info.ts public/sw.js
+          echo "{\"build\":\"${BUILD}\"}" > public/version.json
       - name: Abhängigkeiten installieren
         run: npm install
       - name: App bauen

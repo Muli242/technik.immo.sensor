@@ -13,8 +13,8 @@ export interface Sensor {
   name: string;
   /** Chrome-interne Geräte-ID des zuletzt verwendeten Zugriffs (wechselt, die MAC nicht). */
   deviceId: string | null;
-  /** true, solange die App aktiv auf Pakete dieses Sensors lauscht. */
-  connected: boolean;
+  /** true, solange die App aktiv auf Pakete dieses Sensors lauscht (auch wenn er gerade nicht in Reichweite ist). */
+  watching: boolean;
   temp: number | null;
   hum: number | null;
   battery: number | null;
@@ -39,6 +39,8 @@ const SB_TX = 'cba20002-224d-11e6-9fb8-0002a5d5c51b';
 const SB_RX = 'cba20003-224d-11e6-9fb8-0002a5d5c51b';
 
 const PENDING = 'pending:';
+const LIVE_MS = 120000;
+const RETRY_MS = 20000;
 const KNOWN_KEY = 'raumklima.known';
 const SELECTED_KEY = 'raumklima.selected';
 const HIDDEN_KEY = 'raumklima.hidden';
@@ -53,6 +55,9 @@ function toBytes(dv: DataView | null | undefined): Uint8Array | null {
 @Injectable({ providedIn: 'root' })
 export class SwitchbotService {
   readonly supported = typeof navigator !== 'undefined' && !!(navigator as any).bluetooth;
+  /** Ob Chrome zuvor freigegebene Sensoren ohne neuen Auswahldialog wieder herausgibt (getDevices). */
+  readonly autoSupported =
+    typeof navigator !== 'undefined' && typeof (navigator as any).bluetooth?.getDevices === 'function';
 
   readonly sensors = signal<Sensor[]>([]);
   readonly selectedId = signal<string | null>(load<string | null>(SELECTED_KEY, null));
@@ -67,20 +72,34 @@ export class SwitchbotService {
   private readonly history = inject(HistoryService);
   private readonly handles = new Map<string, any>();
   private readonly listeners = new Map<string, (e: any) => void>();
+  private readonly watchers = new Map<string, AbortController>();
   private readonly legacyNames = load<Record<string, string>>(LEGACY_NAMES_KEY, {});
   private readonly legacyVersions = load<Record<string, string>>(LEGACY_VERSIONS_KEY, {});
   private hidden = load<string[]>(HIDDEN_KEY, []);
+  private connecting = false;
 
   constructor() {
     // Gemerkte Sensoren stehen sofort in der Liste, auch bevor sie wiedergefunden wurden.
     const known = load<Known[]>(KNOWN_KEY, []);
     this.sensors.set(known.map((k) => this.blank(k.mac, k.name, k.deviceId, k.version)));
     setInterval(() => this.now.set(Date.now()), 1000);
-    void this.restore();
+
+    // Automatisch koppeln: beim Start, beim Zurückkehren in die App und solange der gewählte Sensor fehlt.
+    void this.autoConnect();
+    setInterval(() => {
+      const s = this.selected();
+      if (s && !this.isLive(s)) void this.autoConnect();
+    }, RETRY_MS);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void this.autoConnect();
+      });
+      window.addEventListener('pageshow', () => void this.autoConnect());
+    }
   }
 
   isLive(sensor: Sensor): boolean {
-    return sensor.lastSeen !== null && this.now() - sensor.lastSeen < 120000;
+    return sensor.lastSeen !== null && this.now() - sensor.lastSeen < LIVE_MS;
   }
 
   /** MAC-Adresse des Sensors, oder null solange sie noch nicht empfangen wurde. */
@@ -93,7 +112,7 @@ export class SwitchbotService {
       id,
       name,
       deviceId,
-      connected: false,
+      watching: false,
       temp: null,
       hum: null,
       battery: null,
@@ -112,18 +131,30 @@ export class SwitchbotService {
     save(KNOWN_KEY, known);
   }
 
-  /** Beim Start: alle Sensoren, für die Chrome noch eine Freigabe hat, wieder aufnehmen. */
-  private async restore(): Promise<void> {
+  /**
+   * Nimmt alle Sensoren wieder auf, für die Chrome noch eine Freigabe hat, und lauscht auf ihre Pakete.
+   * Der gewählte Sensor kommt zuerst dran, bereits aktive Sensoren werden nicht gestört.
+   * Läuft ohne Auswahldialog; was Chrome nicht herausgibt, bleibt über "Verbinden" erreichbar.
+   */
+  async autoConnect(): Promise<void> {
     const bt = (navigator as any).bluetooth;
-    if (!bt || typeof bt.getDevices !== 'function') return;
+    if (!bt || typeof bt.getDevices !== 'function' || this.connecting) return;
+    this.connecting = true;
     try {
       const devices: any[] = await bt.getDevices();
+      const first = this.selected()?.deviceId ?? null;
+      devices.sort((a, b) => Number(b.id === first) - Number(a.id === first));
       for (const device of devices) {
-        if (this.hidden.includes(device.id as string)) continue;
-        await this.attach(device);
+        const id = device.id as string;
+        if (this.hidden.includes(id)) continue;
+        const sensor = this.sensors().find((s) => s.deviceId === id);
+        if (sensor && this.isLive(sensor)) continue;
+        await this.attach(device, { silent: true });
       }
     } catch {
       /* Dann bleibt "Verbinden" bei den gemerkten Sensoren */
+    } finally {
+      this.connecting = false;
     }
   }
 
@@ -142,9 +173,9 @@ export class SwitchbotService {
       this.error.set('Dieser Browser unterstützt kein Web Bluetooth. Bitte Chrome auf Android verwenden.');
       return;
     }
-    // Bereits verbundene Sensoren werden im Dialog ausgeblendet.
+    // Bereits aktive Sensoren werden im Dialog ausgeblendet.
     const exclusionFilters = this.sensors()
-      .filter((s) => s.connected && !s.id.startsWith(PENDING))
+      .filter((s) => s.watching && !s.id.startsWith(PENDING))
       .map((s) => ({ manufacturerData: [{ companyIdentifier: SB_COMPANY, dataPrefix: macToBytes(s.id) }] }));
     try {
       const options: any = {
@@ -156,7 +187,7 @@ export class SwitchbotService {
       const device = await bt.requestDevice(options);
       this.unhide(device.id as string);
       const id = await this.attach(device, { queryVersion: true });
-      this.select(id);
+      this.setSelected(id);
     } catch (e: any) {
       if (e?.name !== 'NotFoundError') {
         this.error.set('Sensor konnte nicht hinzugefügt werden: ' + (e?.message ?? e));
@@ -186,7 +217,23 @@ export class SwitchbotService {
     }
   }
 
+  /** Wählt einen Sensor aus (Dropdown, Wischen) und versucht ihn automatisch zu koppeln, falls er fehlt. */
   select(id: string): void {
+    this.setSelected(id);
+    const sensor = this.sensors().find((s) => s.id === id);
+    if (sensor && !this.isLive(sensor)) void this.autoConnect();
+  }
+
+  /** Wählt den nächsten (1) oder vorigen (-1) Sensor der Liste, am Ende geht es von vorn los. */
+  step(delta: 1 | -1): void {
+    const list = this.sensors();
+    if (list.length < 2) return;
+    const current = this.selected();
+    const i = Math.max(0, list.findIndex((s) => s.id === current?.id));
+    this.select(list[(i + delta + list.length) % list.length].id);
+  }
+
+  private setSelected(id: string): void {
     this.selectedId.set(id);
     save(SELECTED_KEY, id);
   }
@@ -206,6 +253,8 @@ export class SwitchbotService {
       const device = this.handles.get(deviceId);
       const listener = this.listeners.get(deviceId);
       if (device && listener) device.removeEventListener('advertisementreceived', listener);
+      this.watchers.get(deviceId)?.abort();
+      this.watchers.delete(deviceId);
       try {
         device?.gatt?.disconnect();
       } catch {
@@ -233,7 +282,7 @@ export class SwitchbotService {
     if (this.selectedId() === id) {
       const first = this.sensors()[0];
       if (first) {
-        this.select(first.id);
+        this.setSelected(first.id);
       } else {
         this.selectedId.set(null);
         save(SELECTED_KEY, null);
@@ -292,13 +341,37 @@ export class SwitchbotService {
     }
   }
 
+  /** Startet (oder erneuert) das Mitlesen der Pakete eines Geräts. */
+  private async watch(device: any, silent: boolean): Promise<void> {
+    const deviceId = device.id as string;
+    if (typeof device.watchAdvertisements !== 'function') {
+      if (!silent) {
+        this.error.set(
+          'Dieser Browser kann keine Bluetooth-Pakete mitlesen. In Chrome unter chrome://flags die Option "Experimental Web Platform features" aktivieren.',
+        );
+      }
+      return;
+    }
+    this.watchers.get(deviceId)?.abort();
+    const controller = new AbortController();
+    this.watchers.set(deviceId, controller);
+    try {
+      await device.watchAdvertisements({ signal: controller.signal });
+      this.patchDevice(deviceId, { watching: true });
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return;
+      this.patchDevice(deviceId, { watching: false });
+      if (!silent) this.error.set('Bluetooth-Lauschen fehlgeschlagen: ' + (e?.message ?? e));
+    }
+  }
+
   /**
    * Nimmt ein von Chrome freigegebenes Gerät auf und lauscht auf seine Pakete.
    * Gibt die ID des zugehörigen Sensors zurück.
    */
   private async attach(
     device: any,
-    options: { linkTo?: string; queryVersion?: boolean } = {},
+    options: { linkTo?: string; queryVersion?: boolean; silent?: boolean } = {},
   ): Promise<string> {
     const deviceId = device.id as string;
 
@@ -322,7 +395,7 @@ export class SwitchbotService {
     this.sensors.update((l) =>
       l
         .filter((s) => !(s.id.startsWith(PENDING) && s.deviceId === deviceId && s.id !== ownId))
-        .map((s) => (s.id !== ownId && s.deviceId === deviceId ? { ...s, deviceId: null, connected: false } : s)),
+        .map((s) => (s.id !== ownId && s.deviceId === deviceId ? { ...s, deviceId: null, watching: false } : s)),
     );
     this.patch(sensorId, { deviceId });
 
@@ -333,19 +406,7 @@ export class SwitchbotService {
       device.addEventListener('advertisementreceived', listener);
     }
 
-    if (typeof device.watchAdvertisements !== 'function') {
-      this.error.set(
-        'Dieser Browser kann keine Bluetooth-Pakete mitlesen. In Chrome unter chrome://flags die Option "Experimental Web Platform features" aktivieren.',
-      );
-      return sensorId;
-    }
-    try {
-      await device.watchAdvertisements();
-      this.patchDevice(deviceId, { connected: true });
-    } catch (e: any) {
-      this.patchDevice(deviceId, { connected: false });
-      this.error.set('Bluetooth-Lauschen fehlgeschlagen: ' + (e?.message ?? e));
-    }
+    await this.watch(device, options.silent ?? false);
     this.persistKnown();
 
     const current = this.sensors().find((s) => s.deviceId === deviceId);
@@ -366,7 +427,7 @@ export class SwitchbotService {
     const sensor = this.sensors().find((s) => s.deviceId === deviceId);
     if (!sensor) return;
 
-    const patch: Partial<Sensor> = { rssi: typeof e.rssi === 'number' ? e.rssi : null, connected: true };
+    const patch: Partial<Sensor> = { rssi: typeof e.rssi === 'number' ? e.rssi : null, watching: true };
     if (reading.temp !== null && reading.hum !== null) {
       patch.temp = reading.temp;
       patch.hum = reading.hum;
@@ -397,24 +458,24 @@ export class SwitchbotService {
       this.sensors.update((l) =>
         l
           .filter((s) => s.id !== current.id)
-          .map((s) => (s.id === mac ? { ...s, deviceId, connected: true } : s)),
+          .map((s) => (s.id === mac ? { ...s, deviceId, watching: true } : s)),
       );
       this.history.move(deviceId, mac);
-      if (wasSelected) this.select(mac);
+      if (wasSelected) this.setSelected(mac);
     } else if (currentPending) {
       // Neuer Sensor: die MAC wird zur dauerhaften ID.
       this.sensors.update((l) => l.map((s) => (s.id === current.id ? { ...s, id: mac } : s)));
       this.history.move(deviceId, mac);
-      if (wasSelected) this.select(mac);
+      if (wasSelected) this.setSelected(mac);
     } else {
       // Das Gerät meldet eine andere MAC als gemerkt: alte Verknüpfung lösen.
-      this.patch(current.id, { deviceId: null, connected: false });
+      this.patch(current.id, { deviceId: null, watching: false });
       if (target) {
-        this.patch(mac, { deviceId, connected: true });
+        this.patch(mac, { deviceId, watching: true });
       } else {
         this.sensors.update((l) => [
           ...l,
-          { ...this.blank(mac, 'Sensor ' + (l.length + 1), deviceId, null), connected: true },
+          { ...this.blank(mac, 'Sensor ' + (l.length + 1), deviceId, null), watching: true },
         ]);
       }
     }

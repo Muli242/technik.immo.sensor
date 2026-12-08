@@ -15,6 +15,13 @@
     }
   </header>
 
+  @if (update.available()) {
+    <div class="card update" role="alert">
+      <span>Neue Version verfügbar</span>
+      <button type="button" class="btn primary" (click)="update.apply()">Aktualisieren</button>
+    </div>
+  }
+
   @if (!bt.supported) {
     <div class="card notice">
       <h2>Web Bluetooth nicht verfügbar</h2>
@@ -61,7 +68,7 @@
             <label for="dev">Gerät</label>
             <select id="dev" (change)="onSelect($event)">
               @for (d of bt.sensors(); track d.id) {
-                <option [value]="d.id" [selected]="d.id === s.id">{{ d.name }}{{ d.connected ? '' : ' · nicht verbunden' }}</option>
+                <option [value]="d.id" [selected]="d.id === s.id">{{ d.name }}{{ bt.isLive(d) ? '' : (d.watching ? ' · sucht …' : ' · nicht verbunden') }}</option>
               }
             </select>
           </div>
@@ -74,7 +81,10 @@
 
         @if (view() === 'overview') {
           <div class="overview">
-            <section class="detail">
+            @for (k of [s.id]; track k) {
+            <section class="detail swipe" [class.in-next]="slide() === 'next'" [class.in-prev]="slide() === 'prev'"
+                     (pointerdown)="swipeStart($event)" (pointerup)="swipeEnd($event)"
+                     (pointercancel)="swipeCancel()" (animationend)="slide.set(null)">
               <div class="detail-head">
                 <h1>{{ s.name }}</h1>
                 <button type="button" class="icon-btn" aria-label="Gerät umbenennen" (click)="rename(s)">
@@ -85,9 +95,17 @@
                 </button>
               </div>
 
-              @if (!s.connected) {
+              @if (!live()) {
                 <div class="card offline">
-                  <p>Dieser Sensor ist gemerkt, aber gerade nicht verbunden.</p>
+                  <p>
+                    @if (s.watching) {
+                      Sucht den Sensor … er wird automatisch verbunden, sobald er in Reichweite ist.
+                    } @else if (bt.autoSupported) {
+                      Sensor gemerkt, aber noch nicht verbunden. Die App versucht es automatisch erneut.
+                    } @else {
+                      Sensor gemerkt. Dieser Browser koppelt nicht automatisch, bitte "Verbinden" tippen.
+                    }
+                  </p>
                   <button type="button" class="btn primary" (click)="bt.reconnect(s.id)">Verbinden</button>
                 </div>
               }
@@ -129,7 +147,16 @@
               </div>
 
               <p class="updated">{{ ageText() }}</p>
+
+              @if (bt.sensors().length > 1) {
+                <div class="dots" aria-hidden="true">
+                  @for (d of bt.sensors(); track d.id; let i = $index) {
+                    <span [class.on]="i === selectedIndex()"></span>
+                  }
+                </div>
+              }
             </section>
+            }
           </div>
         } @else {
           <app-history />

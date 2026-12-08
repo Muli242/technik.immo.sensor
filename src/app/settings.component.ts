@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { APP_VERSION } from './build-info';
+import { UpdateService } from './update.service';
 import { HistoryService } from './history.service';
 import { Prefs, SettingsService } from './settings.service';
 import { Sensor, SwitchbotService } from './switchbot.service';
@@ -13,6 +15,13 @@ import { Sensor, SwitchbotService } from './switchbot.service';
 export class SettingsComponent {
   readonly bt = inject(SwitchbotService);
   readonly settings = inject(SettingsService);
+  readonly update = inject(UpdateService);
+  readonly appVersion = APP_VERSION;
+
+  lastCheckText(): string {
+    const t = this.update.lastCheck();
+    return t === null ? '' : new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+  }
   private readonly history = inject(HistoryService);
 
   rename(sensor: Sensor): void {
