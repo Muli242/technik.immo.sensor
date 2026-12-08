@@ -86,6 +86,19 @@ export class AppComponent {
     return h < p.humMin ? 'zu trocken' : h > p.humMax ? 'zu feucht' : 'im Komfortbereich';
   });
 
+  /** Farbe des Warnpunkts, wenn die Temperatur außerhalb des Komfortbereichs liegt (sonst null). */
+  tempFlag(t: number | null): string | null {
+    const p = this.settings.prefs();
+    if (t === null || (t >= p.tempMin && t <= p.tempMax)) return null;
+    return t < p.tempMin ? COLOR_COLD : COLOR_WARM;
+  }
+
+  /** Farbe des Warnpunkts, wenn die Luftfeuchtigkeit außerhalb des Komfortbereichs liegt (sonst null). */
+  humFlag(h: number | null): string | null {
+    const p = this.settings.prefs();
+    return h === null || (h >= p.humMin && h <= p.humMax) ? null : COLOR_WARN;
+  }
+
   fmt(value: number | null, decimals = 1): string {
     return value === null ? '–' : value.toFixed(decimals).replace('.', ',');
   }

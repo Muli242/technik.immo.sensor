@@ -93,23 +93,28 @@
                 <div class="card all-table">
                   <table>
                     <thead>
-                      <tr><th>Gerät</th><th>°C</th><th>% rF</th><th>Akku</th><th>dBm</th><th>Version</th></tr>
+                      <tr><th>Gerät</th><th>°C</th><th>% rF</th><th>Akku</th><th>dBm</th></tr>
                     </thead>
                     <tbody>
                       @for (d of bt.sensors(); track d.id) {
                         <tr (click)="bt.select(d.id)">
                           <td class="nm"><span class="dot" [class.live]="bt.isLive(d)"></span>{{ d.name }}</td>
-                          <td>{{ fmt(d.temp) }}</td>
-                          <td>{{ fmt(d.hum, 0) }}</td>
+                          <td>
+                            @if (tempFlag(d.temp); as c) { <span class="flag" [style.background]="c"></span> }
+                            {{ fmt(d.temp) }}
+                          </td>
+                          <td>
+                            @if (humFlag(d.hum); as c) { <span class="flag" [style.background]="c"></span> }
+                            {{ fmt(d.hum, 0) }}
+                          </td>
                           <td [class.low]="d.battery !== null && d.battery < 20">{{ d.battery === null ? '–' : d.battery + ' %' }}</td>
                           <td>{{ d.rssi === null ? '–' : d.rssi }}</td>
-                          <td>{{ d.version ?? '–' }}</td>
                         </tr>
                       }
                     </tbody>
                   </table>
                 </div>
-                <p class="updated">Zeile antippen zeigt das einzelne Gerät.</p>
+                <p class="updated">Farbiger Punkt: außerhalb des Komfortbereichs. Zeile antippen zeigt das einzelne Gerät.</p>
               } @else {
               <div class="detail-head">
                 <h1>{{ s.name }}</h1>

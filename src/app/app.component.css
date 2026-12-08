@@ -119,11 +119,11 @@
 .all-table td { padding: 11px 4px; text-align: right; border-top: 0.5px solid var(--line); white-space: nowrap; }
 .all-table td.nm { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .all-table td.low { color: var(--warn); }
-.all-table th:nth-child(1) { width: 30%; }
-.all-table th:nth-child(2), .all-table th:nth-child(3) { width: 11%; }
-.all-table th:nth-child(4) { width: 15%; }
-.all-table th:nth-child(5) { width: 11%; }
-.all-table th:nth-child(6) { width: 16%; }
+.all-table th:nth-child(1) { width: 32%; }
+.all-table th:nth-child(2), .all-table th:nth-child(3) { width: 20%; }
+.all-table th:nth-child(4) { width: 16%; }
+.all-table th:nth-child(5) { width: 12%; }
+.flag { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .all-table .dot { display: inline-block; margin-right: 6px; vertical-align: middle; }
 .all-table .dot.live { background: var(--acc); }
 .all-table tr { cursor: pointer; }
