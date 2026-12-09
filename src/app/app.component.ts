@@ -13,6 +13,8 @@ const COLOR_COLD = '#5aa9ff';
 const COLOR_OK = '#3fd0c0';
 const COLOR_WARM = '#ff9a4d';
 const COLOR_WARN = '#ffb84d';
+/** Batterie unter diesem Wert (in Prozent) gilt als schwach. */
+const BATTERY_MIN = 15;
 
 @Component({
   selector: 'app-root',
@@ -85,6 +87,10 @@ export class AppComponent {
     if (h === null) return '';
     return h < p.humMin ? 'zu trocken' : h > p.humMax ? 'zu feucht' : 'im Komfortbereich';
   });
+
+  batteryLow(b: number | null): boolean {
+    return b !== null && b < BATTERY_MIN;
+  }
 
   /** Farbe des Warnpunkts, wenn die Temperatur außerhalb des Komfortbereichs liegt (sonst null). */
   tempFlag(t: number | null): string | null {

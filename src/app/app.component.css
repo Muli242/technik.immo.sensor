@@ -127,3 +127,6 @@
 .all-table .dot { display: inline-block; margin-right: 6px; vertical-align: middle; }
 .all-table .dot.live { background: var(--acc); }
 .all-table tr { cursor: pointer; }
+
+.flag.bat { background: #ff4d4d; }
+.tile b.low { color: #ff6b6b; }

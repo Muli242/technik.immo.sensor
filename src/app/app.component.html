@@ -107,7 +107,10 @@
                             @if (humFlag(d.hum); as c) { <span class="flag" [style.background]="c"></span> }
                             {{ fmt(d.hum, 0) }}
                           </td>
-                          <td [class.low]="d.battery !== null && d.battery < 20">{{ d.battery === null ? '–' : d.battery + ' %' }}</td>
+                          <td>
+                            @if (batteryLow(d.battery)) { <span class="flag bat"></span> }
+                            {{ d.battery === null ? '–' : d.battery + ' %' }}
+                          </td>
                           <td>{{ d.rssi === null ? '–' : d.rssi }}</td>
                         </tr>
                       }
@@ -153,8 +156,11 @@
                   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                     <rect x="3" y="8" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
                     <rect x="20" y="11" width="2" height="3" rx="1" fill="currentColor" />
+                    @if (batteryLow(s.battery)) {
+                      <rect x="4.4" y="9.4" width="3.2" height="6.2" rx="1" fill="#ff4d4d" />
+                    }
                   </svg>
-                  <b [class.low]="s.battery !== null && s.battery < 20">{{ s.battery === null ? '–' : s.battery + ' %' }}</b>
+                  <b [class.low]="batteryLow(s.battery)">{{ s.battery === null ? '–' : s.battery + ' %' }}</b>
                   <span>Batterie</span>
                 </div>
                 <div class="tile">
