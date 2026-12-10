@@ -1,0 +1,289 @@
+/**
+ * Minimaler UPnP-Client (SOAP) für Audio-Geräte, getestet mit dem Linn-DSM-Aufbau:
+ *  - OpenHome-Dienste (Transport, Playlist, Volume, Info, Time)
+ *  - UPnP AV (AVTransport, RenderingControl)
+ * Die Netzwerkzugriffe laufen über ein austauschbares Transport-Objekt (native Brücke der Android-App).
+ */
+
+export interface SsdpDevice {
+  ip: string;
+  location: string;
+  st: string;
+  usn: string;
+  server: string;
+}
+
+export interface UpnpTransport {
+  search(o: { host?: string; st?: string; timeout?: number }): Promise<{ devices: SsdpDevice[] }>;
+  request(o: {
+    url: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    timeout?: number;
+  }): Promise<{ status: number; body: string }>;
+}
+
+export interface UpnpService {
+  type: string;
+  controlUrl: string;
+}
+
+export const OH = 'urn:av-openhome-org:service:';
+export const AV = 'urn:schemas-upnp-org:service:';
+
+export function unescapeXml(text: string): string {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+/** Liest Gerätenamen und Dienste (Typ + Steuer-Adresse) aus einer UPnP-Gerätebeschreibung. */
+export function parseDescription(xml: string, location: string): { names: string[]; services: UpnpService[] } {
+  const names = [...xml.matchAll(/<friendlyName>([^<]*)<\/friendlyName>/g)].map((m) => unescapeXml(m[1]).trim());
+  const base = /<URLBase>([^<]+)<\/URLBase>/.exec(xml)?.[1]?.trim() ?? location;
+  const services: UpnpService[] = [];
+  for (const block of xml.matchAll(/<service>([\s\S]*?)<\/service>/g)) {
+    const type = /<serviceType>([^<]+)<\/serviceType>/.exec(block[1])?.[1]?.trim();
+    const control = /<controlURL>([^<]+)<\/controlURL>/.exec(block[1])?.[1]?.trim();
+    if (type && control) services.push({ type, controlUrl: new URL(control, base).toString() });
+  }
+  return { names, services };
+}
+
+/** Flache Antwortwerte einer SOAP-Antwort: Elementname -> Text (mit aufgelösten Zeichen wie &lt;). */
+export function parseSoapResponse(xml: string): Record<string, string> {
+  const body = /<(?:\w+:)?Body[^>]*>([\s\S]*)<\/(?:\w+:)?Body>/.exec(xml)?.[1] ?? xml;
+  const out: Record<string, string> = {};
+  for (const m of body.matchAll(/<([A-Za-z_][\w.-]*)(?:\s[^>]*)?>([^<]*)<\/\1>/g)) {
+    out[m[1]] = unescapeXml(m[2]);
+  }
+  return out;
+}
+
+export interface TrackInfo {
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  art: string | null;
+}
+
+/** Titel, Interpret, Album und Cover aus DIDL-Lite-Metadaten. */
+export function parseDidl(didl: string | undefined | null): TrackInfo {
+  const text = (tag: string): string | null => {
+    const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(didl ?? '');
+    const v = m ? unescapeXml(m[1]).trim() : '';
+    return v === '' ? null : v;
+  };
+  return {
+    title: text('dc:title'),
+    artist: text('upnp:artist') ?? text('dc:creator'),
+    album: text('upnp:album'),
+    art: text('upnp:albumArtURI'),
+  };
+}
+
+/** "0:03:25" oder "00:03:25.000" in Sekunden. */
+export function parseClock(value: string | undefined | null): number | null {
+  const m = /^(\d+):(\d{1,2}):(\d{1,2})/.exec(value ?? '');
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null;
+}
+
+export class UpnpClient {
+  services: UpnpService[] = [];
+  names: string[] = [];
+
+  constructor(
+    private readonly transport: UpnpTransport,
+    readonly address: string,
+  ) {}
+
+  /** Findet das Gerät (per SSDP gezielt an die IP, oder über eine eingetragene Beschreibungs-Adresse). */
+  async connect(): Promise<void> {
+    let locations: string[] = [];
+    if (/^https?:\/\//i.test(this.address)) {
+      locations = [this.address];
+    } else {
+      for (const st of ['upnp:rootdevice', 'ssdp:all']) {
+        const { devices } = await this.transport.search({ host: this.address, st, timeout: 3000 });
+        locations = [...new Set(devices.filter((d) => d.ip === this.address).map((d) => d.location))];
+        if (locations.length > 0) break;
+      }
+    }
+    if (locations.length === 0) {
+      throw new Error('Kein UPnP-Gerät unter dieser Adresse gefunden. Gerät eingeschaltet und im selben WLAN?');
+    }
+    this.services = [];
+    this.names = [];
+    for (const location of locations) {
+      try {
+        const res = await this.transport.request({ url: location, method: 'GET', timeout: 5000 });
+        if (res.status !== 200) continue;
+        const parsed = parseDescription(res.body, location);
+        this.names.push(...parsed.names);
+        this.services.push(...parsed.services);
+      } catch {
+        /* nächste Beschreibung versuchen */
+      }
+    }
+    if (this.services.length === 0) throw new Error('Das Gerät meldet keine steuerbaren Dienste.');
+  }
+
+  has(prefix: string): boolean {
+    return this.services.some((s) => s.type.startsWith(prefix));
+  }
+
+  async call(prefix: string, action: string, args: Record<string, string | number> = {}): Promise<Record<string, string>> {
+    const service = this.services.find((s) => s.type.startsWith(prefix));
+    if (!service) throw new Error('Dienst nicht vorhanden: ' + prefix);
+    const argXml = Object.entries(args)
+      .map(([k, v]) => `<${k}>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</${k}>`)
+      .join('');
+    const body =
+      '<?xml version="1.0"?>' +
+      '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' +
+      `<s:Body><u:${action} xmlns:u="${service.type}">${argXml}</u:${action}></s:Body></s:Envelope>`;
+    const res = await this.transport.request({
+      url: service.controlUrl,
+      method: 'POST',
+      headers: { 'Content-Type': 'text/xml; charset="utf-8"', SOAPACTION: `"${service.type}#${action}"` },
+      body,
+      timeout: 5000,
+    });
+    const values = parseSoapResponse(res.body);
+    if (res.status !== 200) {
+      throw new Error(`${action}: ${values['errorDescription'] ?? 'Fehler ' + res.status}`);
+    }
+    return values;
+  }
+}
+
+export type Command = 'play' | 'pause' | 'stop' | 'next' | 'prev' | 'volUp' | 'volDown';
+
+const VOLUME_STEP = 2;
+
+type Attempt = [prefix: string, action: string, args?: Record<string, string | number>];
+
+const ATTEMPTS: Record<Exclude<Command, 'volUp' | 'volDown'>, Attempt[]> = {
+  play: [[OH + 'Transport:', 'Play'], [OH + 'Playlist:', 'Play'], [AV + 'AVTransport:', 'Play', { InstanceID: 0, Speed: 1 }]],
+  pause: [[OH + 'Transport:', 'Pause'], [OH + 'Playlist:', 'Pause'], [AV + 'AVTransport:', 'Pause', { InstanceID: 0 }]],
+  stop: [[OH + 'Transport:', 'Stop'], [OH + 'Playlist:', 'Stop'], [AV + 'AVTransport:', 'Stop', { InstanceID: 0 }]],
+  next: [[OH + 'Transport:', 'SkipNext'], [OH + 'Playlist:', 'Next'], [AV + 'AVTransport:', 'Next', { InstanceID: 0 }]],
+  prev: [[OH + 'Transport:', 'SkipPrevious'], [OH + 'Playlist:', 'Previous'], [AV + 'AVTransport:', 'Previous', { InstanceID: 0 }]],
+};
+
+/** Führt einen Befehl aus: erst OpenHome, dann UPnP AV; der erste funktionierende Weg gewinnt. */
+export async function runCommand(client: UpnpClient, cmd: Command): Promise<void> {
+  let lastError: Error | null = null;
+  const tryCall = async (prefix: string, action: string, args?: Record<string, string | number>): Promise<boolean> => {
+    if (!client.has(prefix)) return false;
+    try {
+      await client.call(prefix, action, args);
+      return true;
+    } catch (e: any) {
+      lastError = e instanceof Error ? e : new Error(String(e));
+      return false;
+    }
+  };
+
+  if (cmd === 'volUp' || cmd === 'volDown') {
+    if (await tryCall(OH + 'Volume:', cmd === 'volUp' ? 'VolumeInc' : 'VolumeDec')) return;
+    if (client.has(AV + 'RenderingControl:')) {
+      try {
+        const cur = Number((await client.call(AV + 'RenderingControl:', 'GetVolume', { InstanceID: 0, Channel: 'Master' }))['CurrentVolume']);
+        const next = Math.max(0, Math.min(100, cur + (cmd === 'volUp' ? VOLUME_STEP : -VOLUME_STEP)));
+        await client.call(AV + 'RenderingControl:', 'SetVolume', { InstanceID: 0, Channel: 'Master', DesiredVolume: next });
+        return;
+      } catch (e: any) {
+        lastError = e instanceof Error ? e : new Error(String(e));
+      }
+    }
+  } else {
+    for (const [prefix, action, args] of ATTEMPTS[cmd]) {
+      if (await tryCall(prefix, action, args)) return;
+    }
+  }
+  throw lastError ?? new Error('Das Gerät unterstützt diesen Befehl nicht.');
+}
+
+export type TransportState = 'playing' | 'paused' | 'stopped' | 'other';
+
+export interface DeviceStatus {
+  transport: TransportState | null;
+  volume: number | null;
+  track: TrackInfo | null;
+  position: number | null;
+  duration: number | null;
+  /** Mindestens eine Abfrage hat geantwortet. */
+  answered: boolean;
+}
+
+function normalizeState(value: string | undefined): TransportState | null {
+  if (!value) return null;
+  const v = value.toLowerCase();
+  if (v.startsWith('play')) return 'playing';
+  if (v.startsWith('pause')) return 'paused';
+  if (v.startsWith('stop') || v === 'no_media_present') return 'stopped';
+  return 'other';
+}
+
+/** Liest Zustand, Lautstärke, Titel und Zeit; was das Gerät nicht kennt, bleibt leer. */
+export async function readStatus(client: UpnpClient): Promise<DeviceStatus> {
+  const status: DeviceStatus = { transport: null, volume: null, track: null, position: null, duration: null, answered: false };
+  const attempt = async <T>(fn: () => Promise<T | null>): Promise<T | null> => {
+    try {
+      const r = await fn();
+      if (r !== null) status.answered = true;
+      return r;
+    } catch {
+      return null;
+    }
+  };
+
+  status.transport =
+    (await attempt(async () =>
+      client.has(OH + 'Transport:') ? normalizeState((await client.call(OH + 'Transport:', 'TransportState')).State) : null,
+    )) ??
+    (await attempt(async () =>
+      client.has(OH + 'Playlist:') ? normalizeState((await client.call(OH + 'Playlist:', 'TransportState')).Value) : null,
+    )) ??
+    (await attempt(async () =>
+      client.has(AV + 'AVTransport:')
+        ? normalizeState((await client.call(AV + 'AVTransport:', 'GetTransportInfo', { InstanceID: 0 })).CurrentTransportState)
+        : null,
+    ));
+
+  const vol = await attempt(async () => {
+    if (client.has(OH + 'Volume:')) return Number((await client.call(OH + 'Volume:', 'Volume')).Value);
+    if (client.has(AV + 'RenderingControl:')) {
+      return Number((await client.call(AV + 'RenderingControl:', 'GetVolume', { InstanceID: 0, Channel: 'Master' })).CurrentVolume);
+    }
+    return null;
+  });
+  status.volume = vol !== null && Number.isFinite(vol) ? vol : null;
+
+  const oh = client.has(OH + 'Info:')
+    ? await attempt(async () => parseDidl((await client.call(OH + 'Info:', 'Track')).Metadata))
+    : null;
+  if (oh) status.track = oh;
+  if (client.has(OH + 'Time:')) {
+    const t = await attempt(async () => await client.call(OH + 'Time:', 'Time'));
+    if (t) {
+      status.position = Number.isFinite(Number(t.Seconds)) ? Number(t.Seconds) : null;
+      status.duration = Number.isFinite(Number(t.Duration)) ? Number(t.Duration) : null;
+    }
+  }
+  if ((!status.track || !status.track.title) && client.has(AV + 'AVTransport:')) {
+    const p = await attempt(async () => await client.call(AV + 'AVTransport:', 'GetPositionInfo', { InstanceID: 0 }));
+    if (p) {
+      status.track = parseDidl(p.TrackMetaData);
+      status.position = parseClock(p.RelTime);
+      status.duration = parseClock(p.TrackDuration);
+    }
+  }
+  if (status.duration === 0) status.duration = null;
+  return status;
+}

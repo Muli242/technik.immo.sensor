@@ -4,7 +4,7 @@
   "webDir": "dist/raumklima-app/browser",
   "backgroundColor": "#0b1626",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": true
   },
   "plugins": {
     "SystemBars": {

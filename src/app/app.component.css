@@ -130,3 +130,26 @@
 
 .flag.bat { background: #ff4d4d; }
 .tile b.low { color: #ff6b6b; }
+
+.nav { grid-template-columns: repeat(2, 1fr); }
+
+.climate { margin-top: 4px; padding: 12px 12px 14px; }
+.sec-head { display: flex; width: 100%; justify-content: space-between; align-items: center; background: none; border: 0; padding: 0 0 10px; font-size: 11px; color: var(--mut); text-align: left; }
+.big-row { display: flex; align-items: center; justify-content: space-around; }
+.big { text-align: center; }
+.big .num { font-size: 34px; font-weight: 500; line-height: 1.1; }
+.big .num small { font-size: 15px; font-weight: 400; color: var(--mut); }
+.big .state { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; color: var(--mut); margin-top: 2px; }
+.big .state .dot { width: 7px; height: 7px; }
+.sep { width: 0.5px; height: 48px; background: var(--line); }
+.add-audio { display: flex; width: 100%; justify-content: space-between; align-items: center; margin-top: 10px; border: 0; color: var(--mut); font-size: 14px; }
+
+.subpage { display: flex; flex-direction: column; gap: 10px; }
+.sub-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.sub-head h1 { margin: 0; font-size: 18px; font-weight: 500; }
+
+.fl { font-size: 11px; color: var(--mut); margin: 4px 0 -4px 2px; }
+.inp { background: var(--card); color: var(--txt); border: 0.5px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 15px; width: 100%; user-select: text; }
+.test { margin: 0; font-size: 13px; color: var(--mut); }
+.test.ok { color: var(--acc); }
+.test.bad { color: #ff9a8f; }

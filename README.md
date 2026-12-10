@@ -45,6 +45,8 @@ Dieselbe Oberfläche läuft zusätzlich als native App (Capacitor). Sie sucht Se
 - Der Schlüssel zum Signieren liegt in `android-signing/`. Er ist nur für diese private App gedacht; wer ihn hat, kann Updates signieren.
 - Statusleiste: Die Symbole (Uhrzeit, Akku …) bleiben hell auf dem dunklen App-Hintergrund (`SystemBars.style = DARK` in `capacitor.config.json`).
 - Dropdown "Alle" (ab zwei Sensoren): zeigt alle Geräte in einer Tabelle; Teil der Wisch-Reihenfolge.
+- **Audio (ab 0.7):** Pro Raum lässt sich ein Linn-Streamer (UPnP, OpenHome oder UPnP AV) eintragen: Stift neben dem Raumnamen → "Audio-Gerät (IP-Adresse)" → "Verbindung testen". Die Raum-Seite zeigt dann Play/Pause, Stopp, Weiter, Zurück, Lauter und Leiser; ein Tipp auf "Details" öffnet Titel, Interpret, Album und Fortschritt. Der Sensor hat ebenfalls eine Detailseite (Ringe, Batterie, Signal, Version, Verlauf). Zurück per Pfeil oder Android-Zurück-Geste.
+- Die Netzwerkbrücke für UPnP steht in `native/UpnpPlugin.java` (SSDP-Suche und HTTP-Aufrufe) und wird beim Bauen eingefügt. Statt der IP kann auch die komplette Adresse der Gerätebeschreibung (http://…/…xml) eingetragen werden.
 - Der Ordner `android/` wird beim Bauen erzeugt (`scripts/prepare-android.py`) und gehört nicht ins Repository.
 
 ## Lokal entwickeln

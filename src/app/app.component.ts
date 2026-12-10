@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { AudioComponent } from './audio.component';
+import { AudioService } from './audio.service';
 import { HistoryComponent } from './history.component';
 import { RingComponent } from './ring.component';
 import { SettingsComponent } from './settings.component';
@@ -7,7 +9,8 @@ import { swipeDirection } from './swipe';
 import { ALL_ID, Sensor, SwitchbotService } from './switchbot.service';
 import { UpdateService } from './update.service';
 
-type View = 'overview' | 'history' | 'settings';
+type View = 'overview' | 'settings';
+type Page = 'room' | 'sensor' | 'audio';
 
 const COLOR_COLD = '#5aa9ff';
 const COLOR_OK = '#3fd0c0';
@@ -19,7 +22,7 @@ const BATTERY_MIN = 15;
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RingComponent, HistoryComponent, SettingsComponent],
+  imports: [RingComponent, HistoryComponent, SettingsComponent, AudioComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
@@ -27,10 +30,19 @@ const BATTERY_MIN = 15;
 export class AppComponent {
   readonly bt = inject(SwitchbotService);
   readonly update = inject(UpdateService);
+  readonly audio = inject(AudioService);
   private readonly settings = inject(SettingsService);
   private swipeStartPoint: { x: number; y: number; t: number } | null = null;
 
   readonly view = signal<View>('overview');
+  /** Unterseite des gewählten Raums: Übersicht, Sensor-Details oder Audio-Details. */
+  readonly page = signal<Page>('room');
+
+  /** Raum bearbeiten (Name, Audio-Gerät). */
+  readonly editing = signal<Sensor | null>(null);
+  readonly editName = signal('');
+  readonly editIp = signal('');
+  readonly testState = signal<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text: string }>({ kind: 'idle', text: '' });
   readonly sel = this.bt.selected;
   /** Richtung der Einblend-Animation nach dem Wischen. */
   readonly slide = signal<'next' | 'prev' | null>(null);
@@ -111,14 +123,77 @@ export class AppComponent {
 
   onSelect(event: Event): void {
     this.slide.set(null);
+    this.leavePage();
     this.bt.select((event.target as HTMLSelectElement).value);
   }
 
-  rename(sensor: Sensor): void {
-    const name = window.prompt('Name des Geräts', sensor.name);
-    if (name !== null && name.trim() !== '') {
-      this.bt.rename(sensor.id, name.trim());
+  constructor() {
+    // Zurück-Taste und Zurück-Geste von Android führen von einer Detailseite zurück zum Raum.
+    window.addEventListener('popstate', (e) => this.page.set((e.state?.page as Page | undefined) ?? 'room'));
+  }
+
+  go(view: View): void {
+    this.leavePage();
+    this.view.set(view);
+  }
+
+  openPage(page: Page): void {
+    history.pushState({ page }, '');
+    this.page.set(page);
+  }
+
+  back(): void {
+    if (this.page() !== 'room') history.back();
+  }
+
+  private leavePage(): void {
+    if (this.page() !== 'room') {
+      this.page.set('room');
+      history.back();
     }
+  }
+
+  /** Öffnet den Dialog zum Bearbeiten des Raums. */
+  edit(sensor: Sensor): void {
+    this.editing.set(sensor);
+    this.editName.set(sensor.name);
+    this.editIp.set(this.audio.ipOf(sensor.id) ?? '');
+    this.testState.set({ kind: 'idle', text: '' });
+  }
+
+  async testAudio(): Promise<void> {
+    const ip = this.editIp().trim();
+    if (ip === '') {
+      this.testState.set({ kind: 'error', text: 'Bitte zuerst die IP-Adresse eintragen.' });
+      return;
+    }
+    this.testState.set({ kind: 'busy', text: 'Suche das Gerät …' });
+    try {
+      const r = await this.audio.test(ip);
+      const modes = [
+        r.services.some((s) => s.includes('av-openhome-org')) ? 'OpenHome' : null,
+        r.services.some((s) => s.includes('AVTransport')) ? 'UPnP AV' : null,
+      ].filter((x) => x !== null);
+      this.testState.set({ kind: 'ok', text: `${r.name} gefunden${modes.length ? ' (' + modes.join(', ') + ')' : ''}` });
+    } catch (e: any) {
+      this.testState.set({ kind: 'error', text: e?.message ?? String(e) });
+    }
+  }
+
+  saveEdit(): void {
+    const sensor = this.editing();
+    if (!sensor) return;
+    const name = this.editName().trim();
+    if (name !== '' && name !== sensor.name) this.bt.rename(sensor.id, name);
+    if (this.audio.available) {
+      const ip = this.editIp().trim();
+      if (ip !== (this.audio.ipOf(sensor.id) ?? '')) this.audio.setIp(sensor.id, ip);
+    }
+    this.editing.set(null);
+  }
+
+  onField(signalRef: { set(v: string): void }, event: Event): void {
+    signalRef.set((event.target as HTMLInputElement).value);
   }
 
   swipeStart(e: PointerEvent): void {

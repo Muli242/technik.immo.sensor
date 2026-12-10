@@ -29,23 +29,16 @@
     </div>
   } @else {
     <nav class="nav" aria-label="Hauptnavigation">
-      <button type="button" [class.on]="view() === 'overview'" (click)="view.set('overview')">
+      <button type="button" [class.on]="view() === 'overview'" (click)="go('overview')">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <rect x="4" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
           <rect x="13" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
           <rect x="4" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
           <rect x="13" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" />
         </svg>
-        <span>Übersicht</span>
+        <span>Räume</span>
       </button>
-      <button type="button" [class.on]="view() === 'history'" (click)="view.set('history')">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <path d="M4 5v14h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M8 14l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span>Verlauf</span>
-      </button>
-      <button type="button" [class.on]="view() === 'settings'" (click)="view.set('settings')">
+      <button type="button" [class.on]="view() === 'settings'" (click)="go('settings')">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <path d="M4 7h9M17 7h3M4 17h3M11 17h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
           <circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
@@ -63,9 +56,10 @@
       <app-settings />
     } @else {
       @if (sel(); as s) {
+        @if (page() === 'room') {
         <div class="picker">
           <div class="picker-main">
-            <label for="dev">Gerät</label>
+            <label for="dev">Raum</label>
             <select id="dev" (change)="onSelect($event)">
               @for (d of bt.sensors(); track d.id) {
                 <option [value]="d.id" [selected]="!bt.showAll() && d.id === s.id">{{ d.name }}{{ bt.isLive(d) ? '' : (d.watching ? ' · sucht …' : ' · nicht verbunden') }}</option>
@@ -82,46 +76,45 @@
           </button>
         </div>
 
-        @if (view() === 'overview') {
-          <div class="overview">
-            @for (k of [bt.showAll() ? allId : s.id]; track k) {
-            <section class="detail swipe" [class.in-next]="slide() === 'next'" [class.in-prev]="slide() === 'prev'"
-                     (pointerdown)="swipeStart($event)" (pointerup)="swipeEnd($event)"
-                     (pointercancel)="swipeCancel()" (animationend)="slide.set(null)">
-              @if (bt.showAll()) {
-                <div class="detail-head"><h1>Alle Geräte</h1></div>
-                <div class="card all-table">
-                  <table>
-                    <thead>
-                      <tr><th>Gerät</th><th>°C</th><th>% rF</th><th>Akku</th><th>dBm</th></tr>
-                    </thead>
-                    <tbody>
-                      @for (d of bt.sensors(); track d.id) {
-                        <tr (click)="bt.select(d.id)">
-                          <td class="nm"><span class="dot" [class.live]="bt.isLive(d)"></span>{{ d.name }}</td>
-                          <td>
-                            @if (tempFlag(d.temp); as c) { <span class="flag" [style.background]="c"></span> }
-                            {{ fmt(d.temp) }}
-                          </td>
-                          <td>
-                            @if (humFlag(d.hum); as c) { <span class="flag" [style.background]="c"></span> }
-                            {{ fmt(d.hum, 0) }}
-                          </td>
-                          <td>
-                            @if (batteryLow(d.battery)) { <span class="flag bat"></span> }
-                            {{ d.battery === null ? '–' : d.battery + ' %' }}
-                          </td>
-                          <td>{{ d.rssi === null ? '–' : d.rssi }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-                <p class="updated">Farbiger Punkt: außerhalb des Komfortbereichs. Zeile antippen zeigt das einzelne Gerät.</p>
-              } @else {
+        <div class="overview">
+          @for (k of [bt.showAll() ? allId : s.id]; track k) {
+          <section class="detail swipe" [class.in-next]="slide() === 'next'" [class.in-prev]="slide() === 'prev'"
+                   (pointerdown)="swipeStart($event)" (pointerup)="swipeEnd($event)"
+                   (pointercancel)="swipeCancel()" (animationend)="slide.set(null)">
+            @if (bt.showAll()) {
+              <div class="detail-head"><h1>Alle Räume</h1></div>
+              <div class="card all-table">
+                <table>
+                  <thead>
+                    <tr><th>Raum</th><th>°C</th><th>% rF</th><th>Akku</th><th>dBm</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (d of bt.sensors(); track d.id) {
+                      <tr (click)="bt.select(d.id)">
+                        <td class="nm"><span class="dot" [class.live]="bt.isLive(d)"></span>{{ d.name }}</td>
+                        <td>
+                          @if (tempFlag(d.temp); as c) { <span class="flag" [style.background]="c"></span> }
+                          {{ fmt(d.temp) }}
+                        </td>
+                        <td>
+                          @if (humFlag(d.hum); as c) { <span class="flag" [style.background]="c"></span> }
+                          {{ fmt(d.hum, 0) }}
+                        </td>
+                        <td>
+                          @if (batteryLow(d.battery)) { <span class="flag bat"></span> }
+                          {{ d.battery === null ? '–' : d.battery + ' %' }}
+                        </td>
+                        <td>{{ d.rssi === null ? '–' : d.rssi }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="updated">Farbiger Punkt: außerhalb des Komfortbereichs. Zeile antippen zeigt den einzelnen Raum.</p>
+            } @else {
               <div class="detail-head">
                 <h1>{{ s.name }}</h1>
-                <button type="button" class="icon-btn" aria-label="Gerät umbenennen" (click)="rename(s)">
+                <button type="button" class="icon-btn" aria-label="Raum bearbeiten" (click)="edit(s)">
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor"
                           stroke-width="1.8" stroke-linejoin="round" />
@@ -144,62 +137,107 @@
                 </div>
               }
 
-              <div class="card gauges" [class.stale]="!live()">
-                <app-ring label="Temperatur" unit="°C" [value]="s.temp" [min]="-10" [max]="40"
-                          [color]="tempColor()" [stateText]="tempText()" [decimals]="1" />
-                <app-ring label="Luftfeuchtigkeit" unit="% rF" [value]="s.hum" [min]="0" [max]="100"
-                          [color]="humColor()" [stateText]="humText()" [decimals]="0" />
-              </div>
-
-              <div class="tiles">
-                <div class="tile">
-                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                    <rect x="3" y="8" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
-                    <rect x="20" y="11" width="2" height="3" rx="1" fill="currentColor" />
-                    @if (batteryLow(s.battery)) {
-                      <rect x="4.4" y="9.4" width="3.2" height="6.2" rx="1" fill="#ff4d4d" />
-                    }
-                  </svg>
-                  <b [class.low]="batteryLow(s.battery)">{{ s.battery === null ? '–' : s.battery + ' %' }}</b>
-                  <span>Batterie</span>
-                </div>
-                <div class="tile">
-                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                    <path d="M4 19v-3M9 19v-6M14 19v-9M19 19V6" fill="none" stroke="currentColor"
-                          stroke-width="2.2" stroke-linecap="round" />
-                  </svg>
-                  <b>{{ s.rssi === null ? '–' : s.rssi + ' dBm' }}</b>
-                  <span>Signal</span>
-                </div>
-                <button type="button" class="tile tile-btn" (click)="bt.readVersion(s.id)" [disabled]="s.versionBusy"
-                        aria-label="Firmware-Version vom Sensor lesen">
-                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                    <rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
-                    <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor"
-                          stroke-width="1.8" stroke-linecap="round" />
-                  </svg>
-                  <b>{{ s.versionBusy ? '…' : (s.version ?? 'lesen') }}</b>
-                  <span>Version</span>
+              <section class="card climate" [class.stale]="!live()">
+                <button type="button" class="sec-head" (click)="openPage('sensor')" aria-label="Klima-Details öffnen">
+                  <span>Klima · {{ s.name }}</span><span>Details ›</span>
                 </button>
-              </div>
+                <div class="big-row">
+                  <div class="big">
+                    <div class="num">{{ fmt(s.temp) }}<small> °C</small></div>
+                    <div class="state"><span class="dot" [style.background]="tempColor()"></span>{{ tempText() }}</div>
+                  </div>
+                  <div class="sep"></div>
+                  <div class="big">
+                    <div class="num">{{ fmt(s.hum, 0) }}<small> % rF</small></div>
+                    <div class="state"><span class="dot" [style.background]="humColor()"></span>{{ humText() }}</div>
+                  </div>
+                </div>
+              </section>
+
+              @if (audio.available) {
+                @if (audio.ipOf(s.id)) {
+                  <app-audio [roomId]="s.id" mode="card" (open)="openPage('audio')" />
+                } @else {
+                  <button type="button" class="card add-audio" (click)="edit(s)">
+                    <span>Audio-Gerät hinzufügen</span><span>+</span>
+                  </button>
+                }
+              }
 
               <p class="updated">{{ ageText() }}</p>
-              }
-
-              @if (bt.sensors().length > 1) {
-                <div class="dots" aria-hidden="true">
-                  @for (d of bt.cycle(); track d; let i = $index) {
-                    <span [class.on]="i === selectedIndex()"></span>
-                  }
-                </div>
-              }
-            </section>
             }
+
+            @if (bt.sensors().length > 1) {
+              <div class="dots" aria-hidden="true">
+                @for (d of bt.cycle(); track d; let i = $index) {
+                  <span [class.on]="i === selectedIndex()"></span>
+                }
+              </div>
+            }
+          </section>
+          }
+        </div>
+        } @else if (page() === 'sensor') {
+          <div class="subpage">
+            <div class="sub-head">
+              <button type="button" class="icon-btn" aria-label="Zurück" (click)="back()">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+              <h1>Klima · {{ s.name }}</h1>
+            </div>
+
+            <div class="card gauges" [class.stale]="!live()">
+              <app-ring label="Temperatur" unit="°C" [value]="s.temp" [min]="-10" [max]="40"
+                        [color]="tempColor()" [stateText]="tempText()" [decimals]="1" />
+              <app-ring label="Luftfeuchtigkeit" unit="% rF" [value]="s.hum" [min]="0" [max]="100"
+                        [color]="humColor()" [stateText]="humText()" [decimals]="0" />
+            </div>
+
+            <div class="tiles">
+              <div class="tile">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <rect x="3" y="8" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <rect x="20" y="11" width="2" height="3" rx="1" fill="currentColor" />
+                  @if (batteryLow(s.battery)) {
+                    <rect x="4.4" y="9.4" width="3.2" height="6.2" rx="1" fill="#ff4d4d" />
+                  }
+                </svg>
+                <b [class.low]="batteryLow(s.battery)">{{ s.battery === null ? '–' : s.battery + ' %' }}</b>
+                <span>Batterie</span>
+              </div>
+              <div class="tile">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path d="M4 19v-3M9 19v-6M14 19v-9M19 19V6" fill="none" stroke="currentColor"
+                        stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+                <b>{{ s.rssi === null ? '–' : s.rssi + ' dBm' }}</b>
+                <span>Signal</span>
+              </div>
+              <button type="button" class="tile tile-btn" (click)="bt.readVersion(s.id)" [disabled]="s.versionBusy"
+                      aria-label="Firmware-Version vom Sensor lesen">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor"
+                        stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+                <b>{{ s.versionBusy ? '…' : (s.version ?? 'lesen') }}</b>
+                <span>Version</span>
+              </button>
+            </div>
+            <p class="updated">{{ ageText() }}</p>
+
+            <app-history />
           </div>
-        } @else if (bt.showAll()) {
-          <div class="card offline"><p>Der Verlauf wird je Gerät angezeigt. Bitte oben ein einzelnes Gerät wählen.</p></div>
         } @else {
-          <app-history />
+          <div class="subpage">
+            <div class="sub-head">
+              <button type="button" class="icon-btn" aria-label="Zurück" (click)="back()">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+              <h1>Audio · {{ s.name }}</h1>
+            </div>
+            <app-audio [roomId]="s.id" mode="page" />
+          </div>
         }
       } @else {
         <div class="card empty">
@@ -209,6 +247,27 @@
         </div>
       }
     }
+  }
+
+  @if (editing(); as ed) {
+    <div class="backdrop" (click)="editing.set(null)">
+      <div class="sheet" role="dialog" aria-label="Raum bearbeiten" (click)="$event.stopPropagation()">
+        <h2>Raum bearbeiten</h2>
+        <label class="fl" for="ename">Name</label>
+        <input id="ename" class="inp" type="text" [value]="editName()" (input)="onField(editName, $event)" />
+        @if (audio.available) {
+          <label class="fl" for="eip">Audio-Gerät (IP-Adresse)</label>
+          <input id="eip" class="inp" type="text" inputmode="decimal" placeholder="z. B. 192.168.1.42"
+                 [value]="editIp()" (input)="onField(editIp, $event)" />
+          <button type="button" class="btn wide" (click)="testAudio()">Verbindung testen</button>
+          @if (testState().kind !== 'idle') {
+            <p class="test" [class.ok]="testState().kind === 'ok'" [class.bad]="testState().kind === 'error'">{{ testState().text }}</p>
+          }
+        }
+        <button type="button" class="btn primary wide" (click)="saveEdit()">Speichern</button>
+        <button type="button" class="btn wide" (click)="editing.set(null)">Abbrechen</button>
+      </div>
+    </div>
   }
 
   @if (bt.picker()) {

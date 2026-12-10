@@ -57,11 +57,37 @@ if 'xmlns:tools' not in m:
 perms = """
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 """
 if 'neverForLocation' not in m:
     m = m.replace('</manifest>', perms + '</manifest>', 1)
+# Audio-Geräte im Heimnetz sprechen unverschlüsselt (http): für diese App erlauben
+if 'usesCleartextTraffic' not in m:
+    m = m.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
 manifest.write_text(m)
+
+# --- Netzwerkbrücke für UPnP (Audio-Geräte) -------------------------------------------------------
+java_dir = android / 'app' / 'src' / 'main' / 'java' / 'de' / 'muli242' / 'raumklima'
+java_dir.mkdir(parents=True, exist_ok=True)
+shutil.copy(root / 'native' / 'UpnpPlugin.java', java_dir / 'UpnpPlugin.java')
+(java_dir / 'MainActivity.java').write_text(
+    '''package de.muli242.raumklima;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(UpnpPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+'''
+)
 
 # --- App-Symbol ---------------------------------------------------------------------------------
 res = android / 'app' / 'src' / 'main' / 'res'
