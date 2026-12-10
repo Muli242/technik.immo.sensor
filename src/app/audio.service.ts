@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { isNative } from './ble-native';
 import { load, save } from './storage';
 import { SwitchbotService } from './switchbot.service';
-import { Command, TrackInfo, TransportState, UpnpClient, UpnpTransport, readStatus, runCommand } from './upnp';
+import { Command, TrackInfo, TransportState, UpnpClient, UpnpTransport, readStatus, runCommand, setVolume } from './upnp';
 import { Upnp } from './upnp-native';
 
 export interface AudioState {
@@ -17,6 +17,8 @@ export interface AudioState {
   duration: number | null;
   /** Gefundene Dienste, zur Fehlersuche. */
   services: string[];
+  /** Rohdaten der Titelabfrage, zur Fehlersuche. */
+  raw: string;
 }
 
 const AUDIO_KEY = 'raumklima.audio';
@@ -33,6 +35,7 @@ function empty(phase: AudioState['phase']): AudioState {
     position: null,
     duration: null,
     services: [],
+    raw: '',
   };
 }
 
@@ -140,6 +143,7 @@ export class AudioService {
         track: status.track,
         position: status.position,
         duration: status.duration,
+        raw: status.raw,
       });
     } catch (e: any) {
       this.clients.delete(roomId);
@@ -158,6 +162,18 @@ export class AudioService {
       setTimeout(() => void this.refresh(roomId), 400);
     } catch (e: any) {
       this.clients.delete(roomId);
+      this.patch(roomId, { phase: 'error', error: e?.message ?? String(e) });
+    }
+  }
+
+  /** Stellt die Lautstärke direkt ein. */
+  async setVolume(roomId: string, value: number): Promise<void> {
+    try {
+      const client = await this.clientFor(roomId);
+      await setVolume(client, value);
+      this.patch(roomId, { volume: Math.round(value) });
+      setTimeout(() => void this.refresh(roomId), 400);
+    } catch (e: any) {
       this.patch(roomId, { phase: 'error', error: e?.message ?? String(e) });
     }
   }

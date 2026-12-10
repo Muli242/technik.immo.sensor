@@ -48,6 +48,17 @@ export class SettingsComponent {
     input.value = String(this.settings.prefs()[key]);
   }
 
+  setVolPreset(index: number, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const value = Number(input.value.trim());
+    if (input.value.trim() !== '') this.settings.setVolPreset(index, value);
+    input.value = String(this.settings.volPresets()[index]);
+  }
+
+  resetVolPresets(): void {
+    this.settings.resetVolPresets();
+  }
+
   resetPrefs(): void {
     this.settings.reset();
   }

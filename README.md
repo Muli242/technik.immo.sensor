@@ -57,3 +57,7 @@ npm start
 ```
 
 `sensortest.html` (im Ordner `public`) ist die einfache Testseite zum Prüfen der Rohdaten.
+- **Neu in 0.8 (Audio):**
+  - Audio-Gerät bearbeiten/entfernen: Auf der Audio-Karte (bei Fehler) und auf der Audio-Detailseite gibt es "Bearbeiten"; im Dialog lässt sich die IP ändern, "Verbindung testen" und "Audio-Gerät entfernen" nutzen.
+  - Radio (z. B. Airable): der aktuelle Titel steht groß, der Sendername darunter (aus OpenHome "Metatext"). Unter "Technische Details" stehen die Rohdaten zur Fehlersuche.
+  - Lautstärke: Auswahlliste "Lautstärke 15/20/25/30/35" zwischen Leiser und Lauter; auf der Detailseite zusätzlich ein Regler (0–100). Die fünf Werte sind unter Einstellungen → "Lautstärke-Vorgaben" änderbar.

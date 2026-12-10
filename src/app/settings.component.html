@@ -101,6 +101,23 @@
   <p class="hint">Außerhalb dieser Bereiche färben sich die Ringe und der Statustext auf der Übersicht um.</p>
 </section>
 
+@if (bt.native) {
+<section class="group">
+  <h2>Lautstärke-Vorgaben</h2>
+  <div class="card list">
+    @for (v of settings.volPresets(); track $index) {
+      <label class="row field">
+        <span class="name">Vorgabe {{ $index + 1 }}</span>
+        <input type="text" inputmode="numeric" [value]="v.toString()" (change)="setVolPreset($index, $event)" />
+        <span class="unit">von 100</span>
+      </label>
+    }
+  </div>
+  <button type="button" class="btn wide" (click)="resetVolPresets()">Auf Standard zurücksetzen</button>
+  <p class="hint">Diese fünf Werte erscheinen bei den Audio-Reglern in der Auswahl "Lautstärke".</p>
+</section>
+}
+
 <section class="group">
   <h2>Daten</h2>
   <button type="button" class="btn wide" (click)="clearHistory()">Verlauf aller Geräte löschen</button>

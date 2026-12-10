@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { AudioService } from './audio.service';
+import { SettingsService } from './settings.service';
 
 /**
  * Audio-Gerät eines Raums. mode "card": kompakte Bedienung für die Raum-Seite,
@@ -35,7 +36,14 @@ import { AudioService } from './audio.service';
         <button type="button" class="rb small" aria-label="Leiser" (click)="audio.command(roomId(), 'volDown')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 10.5a2.5 2.5 0 0 1 0 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
-        <span class="volval">Lautstärke {{ state()?.volume ?? '–' }}</span>
+        <select class="volsel" aria-label="Lautstärke wählen" (change)="pickVolume($event)">
+          @if (!isPreset()) {
+            <option value="" selected>Lautstärke {{ state()?.volume ?? '–' }}</option>
+          }
+          @for (v of settings.volPresets(); track $index) {
+            <option [value]="v" [selected]="v === state()?.volume">Lautstärke {{ v }}</option>
+          }
+        </select>
         <button type="button" class="rb small" aria-label="Lauter" (click)="audio.command(roomId(), 'volUp')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
@@ -53,6 +61,7 @@ import { AudioService } from './audio.service';
         </button>
         @if (state()?.phase === 'error') {
           <p class="err">{{ state()?.error }}</p>
+          <button type="button" class="editbtn" (click)="edit.emit()">IP-Adresse ändern oder Gerät entfernen</button>
         } @else if (!state() || state()?.phase === 'connecting') {
           <p class="hint">Verbinde mit dem Audio-Gerät …</p>
         }
@@ -70,21 +79,29 @@ import { AudioService } from './audio.service';
         <div class="titles">
           <div class="t1">{{ state()?.track?.title ?? (state()?.transport === 'stopped' ? 'Wiedergabe gestoppt' : 'Kein Titel') }}</div>
           <div class="t2">{{ trackLine() }}</div>
+          @if (state()?.track?.station; as st) { <div class="t2">📻 {{ st }}</div> }
         </div>
         @if (progress() !== null) {
           <div class="bar"><div class="fill" [style.width.%]="progress()"></div></div>
           <div class="times"><span>{{ clock(state()?.position) }}</span><span>{{ clock(state()?.duration) }}</span></div>
         }
         <ng-container *ngTemplateOutlet="controls" />
+        <div class="slider">
+          <input type="range" min="0" max="100" step="1" aria-label="Lautstärke-Regler"
+                 [value]="state()?.volume ?? 0" (input)="sliding.set(+$any($event.target).value)" (change)="setVol(+$any($event.target).value)" />
+          <span>{{ sliding() ?? state()?.volume ?? '–' }}</span>
+        </div>
       </section>
       <section class="card box info">
         <div class="irow"><span>Gerät</span><span>{{ state()?.name ?? '–' }}</span></div>
         <div class="irow"><span>Adresse</span><span>{{ ip() ?? '–' }}</span></div>
         <div class="irow"><span>Status</span><span>{{ statusText() }}</span></div>
         @if (state()?.error; as err) { <p class="err">{{ err }}</p> }
+        <button type="button" class="editbtn" (click)="edit.emit()">Audio-Gerät bearbeiten / entfernen</button>
         @if (services().length > 0) {
           <details>
             <summary>Technische Details</summary>
+            @if (state()?.raw) { <pre class="raw">{{ state()?.raw }}</pre> }
             @for (s of services(); track s) { <div class="svc">{{ s }}</div> }
           </details>
         }
@@ -119,6 +136,12 @@ import { AudioService } from './audio.service';
       .irow { display: flex; justify-content: space-between; padding: 4px 0; }
       .irow span:first-child { color: var(--mut); }
       details { margin-top: 6px; color: var(--mut); }
+      .volsel { min-width: 150px; height: 38px; border-radius: 19px; border: 0; background: var(--card-2); color: var(--txt); font-size: 13px; text-align: center; text-align-last: center; padding: 0 10px; }
+      .editbtn { margin-top: 8px; width: 100%; height: 38px; border-radius: 10px; border: 1px solid #2a4468; background: transparent; color: var(--acc); font-size: 13px; }
+      .slider { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+      .slider input { flex: 1; accent-color: var(--acc); height: 28px; }
+      .slider span { width: 28px; text-align: right; font-size: 12px; color: var(--mut); }
+      .raw { font-size: 10px; white-space: pre-wrap; word-break: break-all; text-align: left; }
       .svc { font-size: 10px; word-break: break-all; }
     `,
   ],
@@ -128,6 +151,21 @@ export class AudioComponent {
   readonly roomId = input.required<string>();
   readonly mode = input<'card' | 'page'>('card');
   readonly open = output<void>();
+  readonly edit = output<void>();
+  readonly settings = inject(SettingsService);
+  readonly sliding = signal<number | null>(null);
+
+  readonly isPreset = computed(() => this.settings.volPresets().includes(this.state()?.volume ?? -1));
+
+  pickVolume(event: Event): void {
+    const v = Number((event.target as HTMLSelectElement).value);
+    if (Number.isFinite(v) && (event.target as HTMLSelectElement).value !== '') void this.audio.setVolume(this.roomId(), v);
+  }
+
+  setVol(v: number): void {
+    this.sliding.set(null);
+    void this.audio.setVolume(this.roomId(), v);
+  }
 
   readonly state = computed(() => this.audio.states()[this.roomId()] ?? null);
   readonly ip = computed(() => this.audio.config()[this.roomId()] ?? null);

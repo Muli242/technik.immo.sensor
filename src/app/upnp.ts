@@ -65,7 +65,10 @@ export function parseSoapResponse(xml: string): Record<string, string> {
 }
 
 export interface TrackInfo {
+  /** Bei Radio: der aktuelle Titel (aus den Stream-Daten), sonst der Titel des Stücks. */
   title: string | null;
+  /** Bei Radio: der Sendername. */
+  station: string | null;
   artist: string | null;
   album: string | null;
   art: string | null;
@@ -79,6 +82,7 @@ export function parseDidl(didl: string | undefined | null): TrackInfo {
     return v === '' ? null : v;
   };
   return {
+    station: null,
     title: text('dc:title'),
     artist: text('upnp:artist') ?? text('dc:creator'),
     album: text('upnp:album'),
@@ -219,6 +223,26 @@ export interface DeviceStatus {
   duration: number | null;
   /** Mindestens eine Abfrage hat geantwortet. */
   answered: boolean;
+  /** Rohdaten der Titelabfrage, zur Fehlersuche. */
+  raw: string;
+}
+
+/** Stellt die Lautstärke direkt ein (0 bis 100). */
+export async function setVolume(client: UpnpClient, value: number): Promise<void> {
+  const v = Math.max(0, Math.min(100, Math.round(value)));
+  if (client.has(OH + 'Volume:')) {
+    try {
+      await client.call(OH + 'Volume:', 'SetVolume', { Value: v });
+      return;
+    } catch (e) {
+      if (!client.has(AV + 'RenderingControl:')) throw e;
+    }
+  }
+  if (client.has(AV + 'RenderingControl:')) {
+    await client.call(AV + 'RenderingControl:', 'SetVolume', { InstanceID: 0, Channel: 'Master', DesiredVolume: v });
+    return;
+  }
+  throw new Error('Das Gerät unterstützt keine Lautstärke-Einstellung.');
 }
 
 function normalizeState(value: string | undefined): TransportState | null {
@@ -232,7 +256,7 @@ function normalizeState(value: string | undefined): TransportState | null {
 
 /** Liest Zustand, Lautstärke, Titel und Zeit; was das Gerät nicht kennt, bleibt leer. */
 export async function readStatus(client: UpnpClient): Promise<DeviceStatus> {
-  const status: DeviceStatus = { transport: null, volume: null, track: null, position: null, duration: null, answered: false };
+  const status: DeviceStatus = { transport: null, volume: null, track: null, position: null, duration: null, answered: false, raw: '' };
   const attempt = async <T>(fn: () => Promise<T | null>): Promise<T | null> => {
     try {
       const r = await fn();
@@ -265,10 +289,24 @@ export async function readStatus(client: UpnpClient): Promise<DeviceStatus> {
   });
   status.volume = vol !== null && Number.isFinite(vol) ? vol : null;
 
-  const oh = client.has(OH + 'Info:')
-    ? await attempt(async () => parseDidl((await client.call(OH + 'Info:', 'Track')).Metadata))
-    : null;
-  if (oh) status.track = oh;
+  if (client.has(OH + 'Info:')) {
+    const oh = await attempt(async () => {
+      const r = await client.call(OH + 'Info:', 'Track');
+      status.raw = 'Track: ' + (r.Metadata ?? '').slice(0, 400);
+      return parseDidl(r.Metadata);
+    });
+    if (oh) {
+      status.track = oh;
+      // Radio (z. B. Airable): "Track" nennt den Sender, der aktuelle Titel steht in "Metatext".
+      const meta = await attempt(async () => {
+        const r = await client.call(OH + 'Info:', 'Metatext');
+        const value = r.Value ?? '';
+        status.raw += '\nMetatext: ' + value.slice(0, 400);
+        return value.includes('<') ? parseDidl(value).title : value.trim() || null;
+      });
+      if (meta) status.track = { ...oh, station: oh.title, title: meta };
+    }
+  }
   if (client.has(OH + 'Time:')) {
     const t = await attempt(async () => await client.call(OH + 'Time:', 'Time'));
     if (t) {

@@ -180,6 +180,17 @@ export class AppComponent {
     }
   }
 
+  /** Entfernt das Audio-Gerät des Raums; der Raum selbst bleibt. */
+  removeAudio(): void {
+    const sensor = this.editing();
+    if (!sensor) return;
+    this.audio.setIp(sensor.id, '');
+    this.editIp.set('');
+    this.testState.set({ kind: 'idle', text: '' });
+    this.editing.set(null);
+    if (this.page() === 'audio') this.leavePage();
+  }
+
   saveEdit(): void {
     const sensor = this.editing();
     if (!sensor) return;

@@ -156,7 +156,7 @@
 
               @if (audio.available) {
                 @if (audio.ipOf(s.id)) {
-                  <app-audio [roomId]="s.id" mode="card" (open)="openPage('audio')" />
+                  <app-audio [roomId]="s.id" mode="card" (open)="openPage('audio')" (edit)="edit(s)" />
                 } @else {
                   <button type="button" class="card add-audio" (click)="edit(s)">
                     <span>Audio-Gerät hinzufügen</span><span>+</span>
@@ -236,7 +236,7 @@
               </button>
               <h1>Audio · {{ s.name }}</h1>
             </div>
-            <app-audio [roomId]="s.id" mode="page" />
+            <app-audio [roomId]="s.id" mode="page" (edit)="edit(s)" />
           </div>
         }
       } @else {
@@ -262,6 +262,9 @@
           <button type="button" class="btn wide" (click)="testAudio()">Verbindung testen</button>
           @if (testState().kind !== 'idle') {
             <p class="test" [class.ok]="testState().kind === 'ok'" [class.bad]="testState().kind === 'error'">{{ testState().text }}</p>
+          }
+          @if (audio.ipOf(ed.id)) {
+            <button type="button" class="btn wide danger" (click)="removeAudio()">Audio-Gerät entfernen</button>
           }
         }
         <button type="button" class="btn primary wide" (click)="saveEdit()">Speichern</button>
