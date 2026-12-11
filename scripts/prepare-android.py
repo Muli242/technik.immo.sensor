@@ -84,7 +84,14 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(UpnpPlugin.class);
         super.onCreate(savedInstanceState);
-    }
+    }  
+    public void onStart() {
+    super.onStart();
+    WebSettings s = getBridge().getWebView().getSettings();
+    s.setSupportZoom(true);
+    s.setBuiltInZoomControls(true);
+    s.setDisplayZoomControls(false);   // keine +/- Knöpfe, nur Pinch
+  }
 }
 '''
 )
