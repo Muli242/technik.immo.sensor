@@ -208,6 +208,11 @@ export class AppComponent {
   }
 
   swipeStart(e: PointerEvent): void {
+    // Zweiter Finger (Zoom-Geste): kein Wisch
+    if (!e.isPrimary) {
+      this.swipeStartPoint = null;
+      return;
+    }
     this.swipeStartPoint = { x: e.clientX, y: e.clientY, t: Date.now() };
   }
 

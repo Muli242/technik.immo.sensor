@@ -54,7 +54,7 @@ const MAX_POINTS = 320;
   styles: [
     `
       :host { display: block; }
-      .chart { width: 100%; height: auto; display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+      .chart { width: 100%; height: auto; display: block; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
       .grid { stroke: #243751; stroke-width: 1; }
       .axis { fill: #8fa3bf; font-size: 11px; }
       .cursor { stroke: #5b6b82; stroke-width: 1; stroke-dasharray: 3 3; }
