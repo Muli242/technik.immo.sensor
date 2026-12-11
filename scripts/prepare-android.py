@@ -77,6 +77,7 @@ shutil.copy(root / 'native' / 'UpnpPlugin.java', java_dir / 'UpnpPlugin.java')
     '''package de.muli242.raumklima;
 
 import android.os.Bundle;
+import android.webkit.WebSettings;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -84,14 +85,17 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(UpnpPlugin.class);
         super.onCreate(savedInstanceState);
-    }  
+    }
+
+    @Override
     public void onStart() {
-    super.onStart();
-    WebSettings s = getBridge().getWebView().getSettings();
-    s.setSupportZoom(true);
-    s.setBuiltInZoomControls(true);
-    s.setDisplayZoomControls(false);   // keine +/- Knöpfe, nur Pinch
-  }
+        super.onStart();
+        // Zoom per Zwei-Finger-Geste, ohne +/- Knöpfe
+        WebSettings s = getBridge().getWebView().getSettings();
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+    }
 }
 '''
 )
