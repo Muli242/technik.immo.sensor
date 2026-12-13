@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal, OnInit } from '@angular/core';
 import { AudioService } from './audio.service';
 import { SettingsService } from './settings.service';
 
@@ -36,6 +36,9 @@ import { SettingsService } from './settings.service';
         <button type="button" class="rb small" aria-label="Leiser" (click)="audio.command(roomId(), 'volDown')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 10.5a2.5 2.5 0 0 1 0 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
+        <button type="button" class="rb small" [class.on]="state()?.mute" aria-label="Stumm" (click)="audio.toggleMute(roomId())">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/>@if (state()?.mute) {<path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>} @else {<path d="M16 10.5a2.5 2.5 0 0 1 0 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>}</svg>
+        </button>
         <select class="volsel" aria-label="Lautstärke wählen" (change)="pickVolume($event)">
           @if (!isPreset()) {
             <option value="" selected>Lautstärke {{ state()?.volume ?? '–' }}</option>
@@ -47,6 +50,21 @@ import { SettingsService } from './settings.service';
         <button type="button" class="rb small" aria-label="Lauter" (click)="audio.command(roomId(), 'volUp')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
+      </div>
+      <div class="src">
+        @if (state()?.sources?.length) {
+          <select class="srcsel" aria-label="Quelle wählen" (change)="pickSource($event)">
+            @for (s of state()!.sources; track s.index) {
+              <option [value]="s.index" [selected]="s.index === state()?.sourceIndex">{{ s.name }}</option>
+            }
+          </select>
+        }
+        @if (state()?.standby != null) {
+          <button type="button" class="pwr" [class.on]="!state()?.standby" [attr.aria-label]="state()?.standby ? 'Einschalten' : 'In Standby schalten'" (click)="audio.toggleStandby(roomId())">
+            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            {{ state()?.standby ? 'Einschalten' : 'Standby' }}
+          </button>
+        }
       </div>
     </ng-template>
 
@@ -82,8 +100,19 @@ import { SettingsService } from './settings.service';
           @if (state()?.track?.station; as st) { <div class="t2">📻 {{ st }}</div> }
         </div>
         @if (progress() !== null) {
-          <div class="bar"><div class="fill" [style.width.%]="progress()"></div></div>
+          <input type="range" class="seek" min="0" [max]="state()?.duration ?? 0" step="1" aria-label="Position im Titel"
+                 [value]="state()?.position ?? 0" (change)="seekTo(+$any($event.target).value)" />
           <div class="times"><span>{{ clock(state()?.position) }}</span><span>{{ clock(state()?.duration) }}</span></div>
+        }
+        @if (state()?.shuffle != null || state()?.repeat != null) {
+          <div class="modes">
+            @if (state()?.shuffle != null) {
+              <button type="button" class="chip" [class.on]="state()?.shuffle" (click)="audio.toggleShuffle(roomId())">Zufall</button>
+            }
+            @if (state()?.repeat != null) {
+              <button type="button" class="chip" [class.on]="state()?.repeat" (click)="audio.toggleRepeat(roomId())">Wiederholen</button>
+            }
+          </div>
         }
         <ng-container *ngTemplateOutlet="controls" />
         <div class="slider">
@@ -92,6 +121,17 @@ import { SettingsService } from './settings.service';
           <span>{{ sliding() ?? state()?.volume ?? '–' }}</span>
         </div>
       </section>
+      @if (state()?.radio?.length) {
+        <section class="card box fav">
+          <div class="favhead">Radio-Favoriten</div>
+          @for (r of state()!.radio!; track r.id) {
+            <button type="button" class="favrow" (click)="audio.playStation(roomId(), r)">
+              @if (r.art) { <img [src]="r.art" alt="" /> } @else { <span class="noimg">📻</span> }
+              <span>{{ r.name }}</span>
+            </button>
+          }
+        </section>
+      }
       <section class="card box info">
         <div class="irow"><span>Gerät</span><span>{{ state()?.name ?? '–' }}</span></div>
         <div class="irow"><span>Adresse</span><span>{{ ip() ?? '–' }}</span></div>
@@ -120,7 +160,7 @@ import { SettingsService } from './settings.service';
       .rb.main { width: 56px; height: 56px; background: var(--acc); color: #0b1626; }
       .rb.small { width: 46px; height: 38px; border-radius: 19px; }
       .rb:active { transform: scale(0.96); }
-      .vol { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+      .vol { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
       .volval { min-width: 120px; text-align: center; font-size: 12px; color: var(--mut); }
       .err { margin: 6px 0; font-size: 12px; color: #ff9a8f; }
       .hint { margin: 6px 0; font-size: 12px; color: var(--mut); }
@@ -136,17 +176,29 @@ import { SettingsService } from './settings.service';
       .irow { display: flex; justify-content: space-between; padding: 4px 0; }
       .irow span:first-child { color: var(--mut); }
       details { margin-top: 6px; color: var(--mut); }
-      .volsel { min-width: 150px; height: 38px; border-radius: 19px; border: 0; background: var(--card-2); color: var(--txt); font-size: 13px; text-align: center; text-align-last: center; padding: 0 10px; }
+      .volsel { flex: 1; min-width: 0; max-width: 170px; height: 38px; border-radius: 19px; border: 0; background: var(--card-2); color: var(--txt); font-size: 13px; text-align: center; text-align-last: center; padding: 0 10px; }
       .editbtn { margin-top: 8px; width: 100%; height: 38px; border-radius: 10px; border: 1px solid #2a4468; background: transparent; color: var(--acc); font-size: 13px; }
       .slider { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
       .slider input { flex: 1; accent-color: var(--acc); height: 28px; }
       .slider span { width: 28px; text-align: right; font-size: 12px; color: var(--mut); }
       .raw { font-size: 10px; white-space: pre-wrap; word-break: break-all; text-align: left; }
+      .rb.on { background: #3a2c2c; color: #ff9a8f; }
+      .src { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; }
+      .srcsel { flex: 1; min-width: 0; height: 38px; border-radius: 19px; border: 0; background: var(--card-2); color: var(--txt); font-size: 13px; padding: 0 12px; }
+      .pwr { height: 38px; border-radius: 19px; border: 0; background: var(--card-2); color: var(--mut); font-size: 13px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; }
+      .pwr.on { color: var(--acc); }
+      .seek { width: calc(100% - 12px); margin: 12px 6px 0; accent-color: var(--acc); height: 28px; }
+      .modes { display: flex; justify-content: center; gap: 10px; margin-top: 4px; }
+      .chip { height: 32px; border-radius: 16px; border: 1px solid #2a4468; background: transparent; color: var(--mut); font-size: 12px; padding: 0 14px; }
+      .chip.on { background: var(--acc); border-color: var(--acc); color: #0b1626; }
+      .favhead { font-size: 11px; color: var(--mut); padding: 0 0 6px; }
+      .favrow { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-top: 0.5px solid #223754; color: var(--txt); font-size: 14px; text-align: left; padding: 8px 0; }
+      .favrow img, .noimg { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--card-2); display: flex; align-items: center; justify-content: center; flex: none; }
       .svc { font-size: 10px; word-break: break-all; }
     `,
   ],
 })
-export class AudioComponent {
+export class AudioComponent implements OnInit {
   readonly audio = inject(AudioService);
   readonly roomId = input.required<string>();
   readonly mode = input<'card' | 'page'>('card');
@@ -160,6 +212,19 @@ export class AudioComponent {
   pickVolume(event: Event): void {
     const v = Number((event.target as HTMLSelectElement).value);
     if (Number.isFinite(v) && (event.target as HTMLSelectElement).value !== '') void this.audio.setVolume(this.roomId(), v);
+  }
+
+  pickSource(event: Event): void {
+    const v = Number((event.target as HTMLSelectElement).value);
+    if (Number.isFinite(v)) void this.audio.selectSource(this.roomId(), v);
+  }
+
+  seekTo(seconds: number): void {
+    void this.audio.seek(this.roomId(), seconds);
+  }
+
+  ngOnInit(): void {
+    if (this.mode() === 'page') void this.audio.loadRadio(this.roomId());
   }
 
   setVol(v: number): void {
@@ -188,6 +253,7 @@ export class AudioComponent {
     if (!s) return 'nicht verbunden';
     if (s.phase === 'error') return 'Fehler';
     if (s.phase === 'connecting') return 'verbinde …';
+    if (s.standby) return 'Standby';
     return { playing: 'spielt', paused: 'pausiert', stopped: 'gestoppt', other: 'bereit' }[s.transport ?? 'other'];
   });
 

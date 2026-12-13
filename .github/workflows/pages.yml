@@ -1,4 +1,4 @@
-name: Raumklima-App veröffentlichen
+name: Room Control veröffentlichen
 
 on:
   push:
@@ -25,12 +25,12 @@ jobs:
       - name: Build-Kennung setzen
         run: |
           BUILD="${GITHUB_SHA::7}"
-          sed -i "s/__BUILD_ID__/${BUILD}/g" src/app/build-info.ts public/sw.js
+          sed -i "s/__BUILD_ID__/${BUILD}/g; s#__REPO__#${GITHUB_REPOSITORY}#g" src/app/build-info.ts public/sw.js
           echo "{\"build\":\"${BUILD}\"}" > public/version.json
       - name: Abhängigkeiten installieren
         run: npm install
       - name: App bauen
-        run: npm run build
+        run: npx ng build --base-href "/${GITHUB_REPOSITORY#*/}/"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -67,7 +67,7 @@ jobs:
       - name: Build-Kennung setzen
         run: |
           BUILD="${GITHUB_SHA::7}"
-          sed -i "s/__BUILD_ID__/${BUILD}/g" src/app/build-info.ts public/sw.js
+          sed -i "s/__BUILD_ID__/${BUILD}/g; s#__REPO__#${GITHUB_REPOSITORY}#g" src/app/build-info.ts public/sw.js
           echo "{\"build\":\"${BUILD}\"}" > public/version.json
       - name: Abhängigkeiten installieren
         run: npm install
@@ -76,7 +76,7 @@ jobs:
       - name: Android-Projekt anlegen
         run: |
           npx cap add android
-          VERSION_CODE="$(( $(date +%s) / 60 ))" VERSION_NAME="0.8.${GITHUB_RUN_NUMBER}" python3 scripts/prepare-android.py
+          VERSION_CODE="$(( $(date +%s) / 60 ))" VERSION_NAME="0.9.${GITHUB_RUN_NUMBER}" python3 scripts/prepare-android.py
           npx cap sync android
       - name: APK bauen
         working-directory: android
@@ -87,10 +87,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk Raumklima.apk
+          cp android/app/build/outputs/apk/release/app-release.apk RoomControl.apk
+          # Alter Dateiname bleibt als Kopie, damit schon installierte Apps (bis 0.8) weiter aktualisieren können
+          cp RoomControl.apk Raumklima.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest Raumklima.apk --title "Raumklima (Android)" --notes "Build ${GITHUB_SHA::7}"
+          gh release create latest RoomControl.apk Raumklima.apk --title "Room Control (Android)" --notes "Build ${GITHUB_SHA::7}"
       - uses: actions/upload-artifact@v4
         with:
-          name: Raumklima-apk
-          path: Raumklima.apk
+          name: RoomControl-apk
+          path: RoomControl.apk

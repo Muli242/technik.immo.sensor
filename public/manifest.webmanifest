@@ -1,6 +1,6 @@
 {
-  "name": "Raumklima",
-  "short_name": "Raumklima",
+  "name": "Room Control",
+  "short_name": "Room Control",
   "description": "Temperatur und Luftfeuchtigkeit von SwitchBot Thermo-Hygrometern per Bluetooth",
   "start_url": "./",
   "scope": "./",

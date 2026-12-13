@@ -225,6 +225,12 @@ export interface DeviceStatus {
   answered: boolean;
   /** Rohdaten der Titelabfrage, zur Fehlersuche. */
   raw: string;
+  /** Zusatzzustände (null = Gerät kennt es nicht). */
+  mute: boolean | null;
+  standby: boolean | null;
+  shuffle: boolean | null;
+  repeat: boolean | null;
+  sourceIndex: number | null;
 }
 
 /** Stellt die Lautstärke direkt ein (0 bis 100). */
@@ -256,7 +262,7 @@ function normalizeState(value: string | undefined): TransportState | null {
 
 /** Liest Zustand, Lautstärke, Titel und Zeit; was das Gerät nicht kennt, bleibt leer. */
 export async function readStatus(client: UpnpClient): Promise<DeviceStatus> {
-  const status: DeviceStatus = { transport: null, volume: null, track: null, position: null, duration: null, answered: false, raw: '' };
+  const status: DeviceStatus = { transport: null, volume: null, track: null, position: null, duration: null, answered: false, raw: '', mute: null, standby: null, shuffle: null, repeat: null, sourceIndex: null };
   const attempt = async <T>(fn: () => Promise<T | null>): Promise<T | null> => {
     try {
       const r = await fn();
@@ -323,5 +329,161 @@ export async function readStatus(client: UpnpClient): Promise<DeviceStatus> {
     }
   }
   if (status.duration === 0) status.duration = null;
+
+  // Zusatzzustände: jeder darf einzeln fehlen
+  status.mute = await attempt(async () => {
+    if (client.has(OH + 'Volume:')) return toBool((await client.call(OH + 'Volume:', 'Mute')).Value);
+    if (client.has(AV + 'RenderingControl:')) {
+      return toBool((await client.call(AV + 'RenderingControl:', 'GetMute', { InstanceID: 0, Channel: 'Master' })).CurrentMute);
+    }
+    return null;
+  });
+  if (client.has(OH + 'Product:')) {
+    status.standby = await attempt(async () => toBool((await client.call(OH + 'Product:', 'Standby')).Value));
+    const idx = await attempt(async () => Number((await client.call(OH + 'Product:', 'SourceIndex')).Value));
+    status.sourceIndex = idx !== null && Number.isFinite(idx) ? idx : null;
+  }
+  for (const prefix of [OH + 'Transport:', OH + 'Playlist:']) {
+    if (!client.has(prefix) || (status.shuffle !== null && status.repeat !== null)) continue;
+    status.shuffle ??= await attempt(async () => toBool((await client.call(prefix, 'Shuffle')).Value));
+    status.repeat ??= await attempt(async () => toBool((await client.call(prefix, 'Repeat')).Value));
+  }
   return status;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Zusatzfunktionen: Stumm, Standby, Quelle, Spulen, Zufall/Wiederholen, Radio-Favoriten
+
+/** OpenHome meldet Wahrheitswerte als "true"/"false" oder "1"/"0". */
+export function toBool(value: string | undefined | null): boolean | null {
+  const v = (value ?? '').trim().toLowerCase();
+  if (v === 'true' || v === '1') return true;
+  if (v === 'false' || v === '0') return false;
+  return null;
+}
+
+/** Probiert die Aufrufe der Reihe nach; der erste erfolgreiche gewinnt, sonst der letzte Fehler. */
+async function firstOf(client: UpnpClient, attempts: Attempt[]): Promise<void> {
+  let last: Error | null = null;
+  for (const [prefix, action, args] of attempts) {
+    if (!client.has(prefix)) continue;
+    try {
+      await client.call(prefix, action, args);
+      return;
+    } catch (e: any) {
+      last = e instanceof Error ? e : new Error(String(e));
+    }
+  }
+  throw last ?? new Error('Das Gerät unterstützt diese Funktion nicht.');
+}
+
+export async function setMute(client: UpnpClient, on: boolean): Promise<void> {
+  await firstOf(client, [
+    [OH + 'Volume:', 'SetMute', { Value: on ? 'true' : 'false' }],
+    [AV + 'RenderingControl:', 'SetMute', { InstanceID: 0, Channel: 'Master', DesiredMute: on ? 1 : 0 }],
+  ]);
+}
+
+export async function setStandby(client: UpnpClient, on: boolean): Promise<void> {
+  await firstOf(client, [[OH + 'Product:', 'SetStandby', { Value: on ? 'true' : 'false' }]]);
+}
+
+/** Spult im aktuellen Titel zu einer Sekunde (nicht bei Radio). */
+export async function seekTo(client: UpnpClient, seconds: number): Promise<void> {
+  const s = Math.max(0, Math.round(seconds));
+  const clock = `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  await firstOf(client, [
+    [OH + 'Transport:', 'SeekSecondAbsolute', { Value: s }],
+    [OH + 'Playlist:', 'SeekSecondAbsolute', { Value: s }],
+    [AV + 'AVTransport:', 'Seek', { InstanceID: 0, Unit: 'REL_TIME', Target: clock }],
+  ]);
+}
+
+export async function setShuffle(client: UpnpClient, on: boolean): Promise<void> {
+  const v = on ? 'true' : 'false';
+  await firstOf(client, [[OH + 'Transport:', 'SetShuffle', { Value: v }], [OH + 'Playlist:', 'SetShuffle', { Value: v }]]);
+}
+
+export async function setRepeat(client: UpnpClient, on: boolean): Promise<void> {
+  const v = on ? 'true' : 'false';
+  await firstOf(client, [[OH + 'Transport:', 'SetRepeat', { Value: v }], [OH + 'Playlist:', 'SetRepeat', { Value: v }]]);
+}
+
+export interface SourceInfo {
+  index: number;
+  name: string;
+  /** OpenHome-Typ, z. B. "Playlist", "Radio", "Analog", "Digital", "UpnpAv", "Spotify". */
+  type: string;
+}
+
+/** Sichtbare Quellen des Geräts (OpenHome "Product"). Leer, wenn das Gerät den Dienst nicht hat. */
+export async function readSources(client: UpnpClient): Promise<SourceInfo[]> {
+  if (!client.has(OH + 'Product:')) return [];
+  const count = Number((await client.call(OH + 'Product:', 'SourceCount')).Value);
+  const out: SourceInfo[] = [];
+  for (let i = 0; i < (Number.isFinite(count) ? Math.min(count, 40) : 0); i++) {
+    try {
+      const r = await client.call(OH + 'Product:', 'Source', { Index: i });
+      if (toBool(r.Visible) === false) continue;
+      out.push({ index: i, name: (r.Name || r.SystemName || 'Quelle ' + (i + 1)).trim(), type: (r.Type ?? '').trim() });
+    } catch {
+      /* diese Quelle überspringen */
+    }
+  }
+  return out;
+}
+
+export async function setSource(client: UpnpClient, index: number): Promise<void> {
+  await firstOf(client, [[OH + 'Product:', 'SetSourceIndex', { Value: index }]]);
+}
+
+export interface RadioStation {
+  id: number;
+  uri: string;
+  name: string;
+  art: string | null;
+}
+
+/** Ids stehen als Base64 von 32-Bit-Zahlen (Big Endian) in "IdArray". */
+export function decodeIdArray(base64: string | undefined | null): number[] {
+  if (!base64) return [];
+  try {
+    const bin = atob(base64.trim());
+    const ids: number[] = [];
+    for (let i = 0; i + 3 < bin.length; i += 4) {
+      ids.push(((bin.charCodeAt(i) << 24) | (bin.charCodeAt(i + 1) << 16) | (bin.charCodeAt(i + 2) << 8) | bin.charCodeAt(i + 3)) >>> 0);
+    }
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
+/** Liest die Sender-Liste aus der Antwort von "ReadList". */
+export function parseChannelList(xml: string | undefined | null): RadioStation[] {
+  const out: RadioStation[] = [];
+  for (const m of (xml ?? '').matchAll(/<Entry>([\s\S]*?)<\/Entry>/g)) {
+    const id = Number(/<Id>(\d+)<\/Id>/.exec(m[1])?.[1]);
+    const uri = unescapeXml(/<Uri>([^<]*)<\/Uri>/.exec(m[1])?.[1] ?? '');
+    const meta = parseDidl(unescapeXml(/<Metadata>([^<]*)<\/Metadata>/.exec(m[1])?.[1] ?? ''));
+    if (Number.isFinite(id)) out.push({ id, uri, name: meta.title ?? uri, art: meta.art });
+  }
+  return out;
+}
+
+/** Radio-Favoriten (OpenHome "Radio"). Leer, wenn das Gerät den Dienst nicht hat. */
+export async function readRadio(client: UpnpClient): Promise<RadioStation[]> {
+  if (!client.has(OH + 'Radio:')) return [];
+  const ids = decodeIdArray((await client.call(OH + 'Radio:', 'IdArray')).Array);
+  if (ids.length === 0) return [];
+  const list = await client.call(OH + 'Radio:', 'ReadList', { IdList: ids.slice(0, 200).join(' ') });
+  return parseChannelList(list.ChannelList);
+}
+
+/** Schaltet auf die Radio-Quelle (falls nötig) und spielt den Sender. */
+export async function playStation(client: UpnpClient, station: RadioStation, radioSource: SourceInfo | null, currentIndex: number | null): Promise<void> {
+  if (radioSource && radioSource.index !== currentIndex) await setSource(client, radioSource.index);
+  await client.call(OH + 'Radio:', 'SetId', { Value: station.id, Uri: station.uri });
+  await client.call(OH + 'Radio:', 'Play');
 }

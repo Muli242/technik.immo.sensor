@@ -1,10 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 import { isNative } from './ble-native';
-import { BUILD_ID } from './build-info';
+import { BUILD_ID, REPO } from './build-info';
 
 /** Veröffentlichungsadresse der Web-App (für den Versionsvergleich der nativen App) und Download der APK. */
-const WEB_VERSION_URL = 'https://muli242.github.io/technik.immo.sensor/version.json';
-const APK_URL = 'https://github.com/Muli242/technik.immo.sensor/releases/latest/download/Raumklima.apk';
+const [OWNER, NAME] = REPO.startsWith('__') ? ['Muli242', 'technik.immo.sensor'] : REPO.split('/');
+const WEB_VERSION_URL = `https://${OWNER.toLowerCase()}.github.io/${NAME}/version.json`;
+const APK_URL = `https://github.com/${OWNER}/${NAME}/releases/latest/download/RoomControl.apk`;
 
 const CHECK_EVERY_MS = 15 * 60 * 1000;
 

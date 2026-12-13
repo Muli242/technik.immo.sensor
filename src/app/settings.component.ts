@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { BackupService } from './backup.service';
 import { APP_VERSION } from './build-info';
 import { UpdateService } from './update.service';
 import { HistoryService } from './history.service';
@@ -17,6 +18,79 @@ export class SettingsComponent {
   readonly settings = inject(SettingsService);
   readonly update = inject(UpdateService);
   readonly appVersion = APP_VERSION;
+  private readonly backup = inject(BackupService);
+
+  readonly includeHistory = signal(false);
+  readonly exportText = signal('');
+  readonly importText = signal('');
+  readonly backupMsg = signal<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  readonly canShare = typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function';
+
+  toggleHistory(event: Event): void {
+    this.includeHistory.set((event.target as HTMLInputElement).checked);
+    if (this.exportText() !== '') this.exportText.set(this.backup.export(this.includeHistory()));
+  }
+
+  makeExport(): void {
+    this.exportText.set(this.backup.export(this.includeHistory()));
+    this.backupMsg.set(null);
+  }
+
+  async copyExport(): Promise<void> {
+    const text = this.exportText();
+    try {
+      await navigator.clipboard.writeText(text);
+      this.backupMsg.set({ kind: 'ok', text: 'In die Zwischenablage kopiert. Jetzt z. B. in eine Notiz oder Nachricht einfügen.' });
+    } catch {
+      this.backupMsg.set({ kind: 'error', text: 'Kopieren hat nicht geklappt. Den Text lange antippen und selbst kopieren.' });
+    }
+  }
+
+  async shareExport(): Promise<void> {
+    try {
+      await (navigator as any).share({ title: 'Room Control Sicherung', text: this.exportText() });
+    } catch {
+      /* abgebrochen */
+    }
+  }
+
+  onImportText(event: Event): void {
+    this.importText.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  async onImportFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      this.importText.set(await file.text());
+      this.backupMsg.set({ kind: 'ok', text: 'Datei geladen. Mit „Wiederherstellen“ übernehmen.' });
+    } catch {
+      this.backupMsg.set({ kind: 'error', text: 'Die Datei konnte nicht gelesen werden.' });
+    }
+    input.value = '';
+  }
+
+  async pasteImport(): Promise<void> {
+    try {
+      this.importText.set(await navigator.clipboard.readText());
+    } catch {
+      this.backupMsg.set({ kind: 'error', text: 'Einfügen hat nicht geklappt. Den Text ins Feld einfügen (lange antippen).' });
+    }
+  }
+
+  restore(): void {
+    const check = this.backup.parse(this.importText());
+    if (!check.ok) {
+      this.backupMsg.set({ kind: 'error', text: check.message });
+      return;
+    }
+    const n = Object.keys(check.data).length;
+    if (!window.confirm(`Die aktuellen Einstellungen werden durch die Sicherung ersetzt (${n} Einträge). Fortfahren?`)) return;
+    const result = this.backup.restore(this.importText());
+    this.backupMsg.set({ kind: result.ok ? 'ok' : 'error', text: result.message });
+    if (result.ok) setTimeout(() => location.reload(), 600);
+  }
 
   lastCheckText(): string {
     const t = this.update.lastCheck();

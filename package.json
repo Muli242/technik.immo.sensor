@@ -1,11 +1,11 @@
 {
   "name": "raumklima-app",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build --base-href /technik.immo.sensor/",
+    "build": "ng build",
     "build:native": "ng build --base-href /"
   },
   "dependencies": {

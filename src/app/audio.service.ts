@@ -2,7 +2,27 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { isNative } from './ble-native';
 import { load, save } from './storage';
 import { SwitchbotService } from './switchbot.service';
-import { Command, TrackInfo, TransportState, UpnpClient, UpnpTransport, readStatus, runCommand, setVolume } from './upnp';
+import {
+  Command,
+  RadioStation,
+  SourceInfo,
+  TrackInfo,
+  TransportState,
+  UpnpClient,
+  UpnpTransport,
+  playStation,
+  readRadio,
+  readSources,
+  readStatus,
+  runCommand,
+  seekTo,
+  setMute,
+  setRepeat,
+  setShuffle,
+  setSource,
+  setStandby,
+  setVolume,
+} from './upnp';
 import { Upnp } from './upnp-native';
 
 export interface AudioState {
@@ -19,6 +39,15 @@ export interface AudioState {
   services: string[];
   /** Rohdaten der Titelabfrage, zur Fehlersuche. */
   raw: string;
+  mute: boolean | null;
+  standby: boolean | null;
+  shuffle: boolean | null;
+  repeat: boolean | null;
+  sourceIndex: number | null;
+  /** Wählbare Quellen (leer, solange nicht geladen oder nicht unterstützt). */
+  sources: SourceInfo[];
+  /** Radio-Favoriten; null = noch nicht geladen. */
+  radio: RadioStation[] | null;
 }
 
 const AUDIO_KEY = 'raumklima.audio';
@@ -36,6 +65,13 @@ function empty(phase: AudioState['phase']): AudioState {
     duration: null,
     services: [],
     raw: '',
+    mute: null,
+    standby: null,
+    shuffle: null,
+    repeat: null,
+    sourceIndex: null,
+    sources: [],
+    radio: null,
   };
 }
 
@@ -51,6 +87,7 @@ export class AudioService {
   private readonly clients = new Map<string, UpnpClient>();
   private transport: UpnpTransport = Upnp;
   private busy = new Set<string>();
+  private sourcesTried = new Set<string>();
 
   /** Adresse des Audio-Geräts des gewählten Raums, sonst null. */
   readonly selectedIp = computed(() => {
@@ -91,6 +128,7 @@ export class AudioService {
     this.config.set(next);
     save(AUDIO_KEY, next);
     this.clients.delete(roomId);
+    this.sourcesTried.delete(roomId);
     this.states.update((s) => {
       const copy = { ...s };
       delete copy[roomId];
@@ -144,7 +182,20 @@ export class AudioService {
         position: status.position,
         duration: status.duration,
         raw: status.raw,
+        mute: status.mute,
+        standby: status.standby,
+        shuffle: status.shuffle,
+        repeat: status.repeat,
+        sourceIndex: status.sourceIndex,
       });
+      if (this.states()[roomId]?.sources.length === 0 && !this.sourcesTried.has(roomId)) {
+        this.sourcesTried.add(roomId);
+        try {
+          this.patch(roomId, { sources: await readSources(client) });
+        } catch {
+          /* Quellen sind optional */
+        }
+      }
     } catch (e: any) {
       this.clients.delete(roomId);
       this.patch(roomId, { phase: 'error', error: e?.message ?? String(e) });
@@ -176,6 +227,67 @@ export class AudioService {
     } catch (e: any) {
       this.patch(roomId, { phase: 'error', error: e?.message ?? String(e) });
     }
+  }
+
+  /** Führt eine Aktion aus und liest danach den Zustand neu; Fehler erscheinen in der Karte. */
+  private async act(roomId: string, fn: (client: UpnpClient) => Promise<void>): Promise<void> {
+    try {
+      const client = await this.clientFor(roomId);
+      await fn(client);
+      setTimeout(() => void this.refresh(roomId), 400);
+    } catch (e: any) {
+      this.patch(roomId, { error: e?.message ?? String(e) });
+    }
+  }
+
+  toggleMute(roomId: string): Promise<void> {
+    const next = !(this.stateOf(roomId)?.mute ?? false);
+    this.patch(roomId, { mute: next });
+    return this.act(roomId, (c) => setMute(c, next));
+  }
+
+  toggleStandby(roomId: string): Promise<void> {
+    const next = !(this.stateOf(roomId)?.standby ?? false);
+    this.patch(roomId, { standby: next });
+    return this.act(roomId, (c) => setStandby(c, next));
+  }
+
+  selectSource(roomId: string, index: number): Promise<void> {
+    this.patch(roomId, { sourceIndex: index });
+    return this.act(roomId, (c) => setSource(c, index));
+  }
+
+  seek(roomId: string, seconds: number): Promise<void> {
+    return this.act(roomId, (c) => seekTo(c, seconds));
+  }
+
+  toggleShuffle(roomId: string): Promise<void> {
+    const next = !(this.stateOf(roomId)?.shuffle ?? false);
+    this.patch(roomId, { shuffle: next });
+    return this.act(roomId, (c) => setShuffle(c, next));
+  }
+
+  toggleRepeat(roomId: string): Promise<void> {
+    const next = !(this.stateOf(roomId)?.repeat ?? false);
+    this.patch(roomId, { repeat: next });
+    return this.act(roomId, (c) => setRepeat(c, next));
+  }
+
+  /** Lädt die Radio-Favoriten (einmal je Raum; leer, wenn das Gerät keine hat). */
+  async loadRadio(roomId: string, force = false): Promise<void> {
+    if (!force && this.stateOf(roomId)?.radio) return;
+    try {
+      const client = await this.clientFor(roomId);
+      this.patch(roomId, { radio: await readRadio(client) });
+    } catch (e: any) {
+      this.patch(roomId, { radio: [], error: e?.message ?? String(e) });
+    }
+  }
+
+  playStation(roomId: string, station: RadioStation): Promise<void> {
+    const st = this.stateOf(roomId);
+    const radioSource = st?.sources.find((s) => s.type.toLowerCase() === 'radio') ?? null;
+    return this.act(roomId, (c) => playStation(c, station, radioSource, st?.sourceIndex ?? null));
   }
 
   /** Play/Pause je nach aktuellem Zustand. */

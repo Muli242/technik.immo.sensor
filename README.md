@@ -1,4 +1,4 @@
-# Raumklima-App
+# Room Control
 
 PWA (Angular 18) für SwitchBot Indoor/Outdoor Thermo-Hygrometer (W3400010).
 Zeigt Temperatur, Luftfeuchtigkeit, Batterie, Signalstärke und Firmware-Version per Web Bluetooth.
@@ -9,7 +9,7 @@ Zeigt Temperatur, Luftfeuchtigkeit, Batterie, Signalstärke und Firmware-Version
 2. In GitHub unter Settings, Pages, Source auf **GitHub Actions** stellen.
 3. Der Workflow baut die App bei jedem Push nach `main` und veröffentlicht sie.
 
-Die Basis-Adresse steht in `package.json` (Skript `build`, `--base-href`). Bei einem anderen Repository-Namen dort anpassen.
+Die Basis-Adresse und die Update-Adressen werden beim Bauen aus dem Repository-Namen gebildet (`GITHUB_REPOSITORY`). Das Repository kann also umbenannt werden, ohne Code zu ändern.
 
 ## Nutzung (Android, Chrome)
 
@@ -37,8 +37,8 @@ Findet Chrome einen Sensor beim Start nicht selbst, zeigt die Übersicht einen B
 
 Dieselbe Oberfläche läuft zusätzlich als native App (Capacitor). Sie sucht Sensoren selbst per Bluetooth, ganz ohne Chrome-Flags und ohne Auswahldialog.
 
-- Der GitHub-Workflow baut bei jedem Push zusätzlich die APK und legt sie unter **Releases → latest → Raumklima.apk** ab:
-  https://github.com/Muli242/technik.immo.sensor/releases/latest/download/Raumklima.apk
+- Der GitHub-Workflow baut bei jedem Push zusätzlich die APK und legt sie unter **Releases → latest → RoomControl.apk** ab:
+  https://github.com/Muli242/technik.immo.sensor/releases/latest/download/RoomControl.apk
 - Auf dem Handy herunterladen und installieren (Android fragt einmal nach "Unbekannte Apps installieren"). Beim ersten Start "Geräte in der Nähe" erlauben.
 - Sensoren hinzufügen: "+" zeigt alle Thermo-Hygrometer in Reichweite, antippen übernimmt sie.
 - Updates: Die App meldet "Neue Version verfügbar"; "Aktualisieren" lädt die neue APK, die man über die alte installiert (gleiche Signatur, Daten bleiben erhalten).
@@ -61,3 +61,9 @@ npm start
   - Audio-Gerät bearbeiten/entfernen: Auf der Audio-Karte (bei Fehler) und auf der Audio-Detailseite gibt es "Bearbeiten"; im Dialog lässt sich die IP ändern, "Verbindung testen" und "Audio-Gerät entfernen" nutzen.
   - Radio (z. B. Airable): der aktuelle Titel steht groß, der Sendername darunter (aus OpenHome "Metatext"). Unter "Technische Details" stehen die Rohdaten zur Fehlersuche.
   - Lautstärke: Auswahlliste "Lautstärke 15/20/25/30/35" zwischen Leiser und Lauter; auf der Detailseite zusätzlich ein Regler (0–100). Die fünf Werte sind unter Einstellungen → "Lautstärke-Vorgaben" änderbar.
+
+- **Neu in 0.9 (Room Control):**
+  - Die App heißt jetzt "Room Control". Paketname (`de.muli242.raumklima`), Signatur und gespeicherte Daten bleiben gleich, die neue APK aktualisiert die bisherige App. Die APK liegt als `RoomControl.apk` im Release (zusätzlich als Kopie `Raumklima.apk` für ältere Installationen).
+  - Repository umbenennen: In GitHub unter Settings → Repository name ändern, dann einmal neu bauen lassen und die neue APK installieren (die Update-Adressen in älteren Versionen zeigen auf den alten Namen).
+  - Audio: Quelle wählen, Standby, Stumm, Spulen (Regler auf der Detailseite), Zufall und Wiederholen, Radio-Favoriten (Detailseite). Was das Gerät nicht kennt, wird nicht angezeigt.
+  - Einstellungen → "Sichern und Wiederherstellen": alle Einstellungen als Text exportieren (kopieren oder teilen) und wieder importieren (einfügen oder Datei wählen). Der Verlauf kann optional mitgesichert werden.

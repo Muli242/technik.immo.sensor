@@ -119,6 +119,38 @@
 }
 
 <section class="group">
+  <h2>Sichern und Wiederherstellen</h2>
+  <button type="button" class="btn wide" (click)="makeExport()">Alle Einstellungen exportieren</button>
+  <label class="check">
+    <input type="checkbox" [checked]="includeHistory()" (change)="toggleHistory($event)" />
+    <span>Verlauf mitsichern (groß)</span>
+  </label>
+  @if (exportText() !== '') {
+    <textarea class="area" readonly rows="6" [value]="exportText()"></textarea>
+    <button type="button" class="btn primary wide" (click)="copyExport()">In Zwischenablage kopieren</button>
+    @if (canShare) {
+      <button type="button" class="btn wide gap" (click)="shareExport()">Teilen …</button>
+    }
+  }
+  <textarea class="area top" rows="4" placeholder="Sicherung hier einfügen oder Datei wählen" [value]="importText()" (input)="onImportText($event)"></textarea>
+  <div class="two">
+    <button type="button" class="btn" (click)="pasteImport()">Einfügen</button>
+    <label class="btn filebtn">
+      Datei wählen
+      <input type="file" accept=".json,application/json,text/plain" (change)="onImportFile($event)" hidden />
+    </label>
+  </div>
+  <button type="button" class="btn wide gap" [disabled]="importText().trim() === ''" (click)="restore()">Wiederherstellen</button>
+  @if (backupMsg(); as m) {
+    <p class="hint" [class.ok]="m.kind === 'ok'" [class.bad]="m.kind === 'error'">{{ m.text }}</p>
+  }
+  <p class="hint">
+    Gesichert werden Sensoren und Namen, Komfortbereiche, Audio-Adressen und Lautstärke-Vorgaben. So lässt sich alles
+    auf ein anderes Gerät übertragen oder nach einer Neuinstallation zurückholen.
+  </p>
+</section>
+
+<section class="group">
   <h2>Daten</h2>
   <button type="button" class="btn wide" (click)="clearHistory()">Verlauf aller Geräte löschen</button>
   <p class="hint">
@@ -132,7 +164,7 @@
   <div class="card list">
     <div class="row">
       <div class="info">
-        <span class="name">Raumklima {{ appVersion }}</span>
+        <span class="name">Room Control {{ appVersion }}</span>
         <span class="meta">Build {{ update.enabled ? update.buildId : 'Entwicklung' }}</span>
         <span class="meta">
           @if (update.available()) { Neue Version verfügbar }
@@ -150,4 +182,4 @@
   }
 </section>
 
-<p class="about">Raumklima {{ appVersion }} · SwitchBot Indoor/Outdoor Thermo-Hygrometer</p>
+<p class="about">Room Control {{ appVersion }} · SwitchBot Indoor/Outdoor Thermo-Hygrometer</p>
