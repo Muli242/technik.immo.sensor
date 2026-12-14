@@ -2,6 +2,10 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
 import { isNative } from './app/ble-native';
+import { migrateLegacy } from './app/migrate';
+
+// Daten der Vorversion (Sensor = Raum) einmalig auf Räume und Geräte umstellen, bevor die App sie liest.
+migrateLegacy();
 
 bootstrapApplication(AppComponent, appConfig).catch((err) => console.error(err));
 

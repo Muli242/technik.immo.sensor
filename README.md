@@ -71,3 +71,12 @@ npm start
   - TV je Raum: IP-Adresse und MAC-Adresse im Raum-Dialog eintragen, "Verbinden und koppeln" tippen und beim ersten Mal am Fernseher "Zugriff erlauben" bestätigen. Das Token wird gespeichert (und mit der Sicherung exportiert).
   - Karte auf der Raum-Seite: Ein/Aus, Leiser, Stumm, Lauter, Programm +/-, Auswahl der Favoriten. Detailseite: Programmnummer eingeben (Ziffernblock), 10 frei belegbare Favoriten (Name und Nummer), Fernbedienung, Apps.
   - Technik: WebSocket (wss, Port 8002) über das native Modul `native/TvPlugin.java` und `native/TvSocket.java` (kein Fremdcode); Ein/Aus-Zustand per `http://<ip>:8001/api/v2/`; Einschalten per Wake-on-LAN.
+
+## Neu in 0.11 (Räume und Geräte)
+
+- **Raum als übergeordnetes Element**: Name, interne Id, Bild und Geräte. Die Raum-Ansicht zeigt Klima, Audio und TV nur mit den wichtigsten Funktionen; Bearbeiten, Verbinden und Koppeln gibt es dort nicht mehr.
+- **Geräte** (Sensor, Linn-Audio, Samsung-TV) werden einmal angelegt und können mehreren Räumen zugeordnet werden. Pro Raum gibt es je Typ höchstens ein Gerät.
+- **Einstellungen**: Hier werden Räume (Name, Bild, Reihenfolge, Geräte) und Geräte (Sensoren, Audio mit Verbindungstest, Fernseher mit Kopplung und 10 Favoriten) verwaltet.
+- Die Tabelle "Alle Räume" entfällt.
+- **Migration**: Beim ersten Start wird aus jedem bisherigen Sensor ein Raum mit seinem Audio-Gerät und Fernseher.
+- **Umlaute** bei Export und Import: Der Export enthält nur ASCII (Umlaute als \uXXXX), der Import erkennt UTF-8, UTF-16 und Windows-ANSI und repariert falsch gelesene Umlaute. Raumbilder lassen sich optional mitsichern.

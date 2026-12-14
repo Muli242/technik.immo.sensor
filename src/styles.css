@@ -69,3 +69,26 @@ button, select, input { font: inherit; color: inherit; }
   background: transparent; color: var(--mut); font-size: 13px; cursor: pointer;
 }
 .chip.on { background: var(--acc); border-color: var(--acc); color: #06231f; font-weight: 500; }
+
+/* Dialoge und Eingabefelder (App und Einstellungen) */
+.backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(5, 10, 20, 0.72); display: flex; align-items: flex-end; justify-content: center; }
+.sheet {
+  width: 100%; max-width: 480px; background: var(--bg-2); border-radius: 18px 18px 0 0; border: 0.5px solid var(--line);
+  padding: 18px 16px calc(16px + var(--inset-bottom)); display: flex; flex-direction: column; gap: 10px;
+  max-height: 92vh; overflow-y: auto;
+}
+.sheet h2 { margin: 0 0 4px; font-size: 17px; font-weight: 500; }
+.sheet-hint { margin: 6px 0 10px; font-size: 14px; color: var(--mut); line-height: 1.45; }
+.fl { font-size: 11px; color: var(--mut); margin: 4px 0 -4px 2px; }
+.inp { background: var(--card); color: var(--txt); border: 0.5px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 15px; width: 100%; user-select: text; }
+.test { margin: 0; font-size: 13px; color: var(--mut); }
+.test.ok { color: var(--acc); }
+.test.bad { color: #ff9a8f; }
+
+.sheet .row2 { display: flex; gap: 8px; }
+.sheet .row2 > * { flex: 1; }
+.sheet select.inp { appearance: auto; }
+.sheet .thumb { width: 100%; height: 110px; border-radius: 12px; object-fit: cover; background: var(--card); }
+.sheet .favrow { display: grid; grid-template-columns: 22px 1fr 76px; gap: 8px; align-items: center; }
+.sheet .favrow .idx { color: var(--mut); font-size: 12px; text-align: right; }
+.sheet .favrow input { padding: 9px 10px; font-size: 14px; }

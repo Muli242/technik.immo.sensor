@@ -35,3 +35,5 @@ h2 { margin: 0 0 8px 4px; font-size: 12px; font-weight: 500; color: var(--mut); 
 .filebtn { cursor: pointer; }
 .hint.ok { color: var(--ok, #5ad1a0); }
 .hint.bad { color: #ff9a8f; }
+
+.rthumb { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; }

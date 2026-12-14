@@ -15,28 +15,28 @@ import { SettingsService } from './settings.service';
   template: `
     <ng-template #controls>
       <div class="ctl">
-        <button type="button" class="rb" aria-label="Vorheriger Titel" (click)="audio.command(roomId(), 'prev')">
+        <button type="button" class="rb" aria-label="Vorheriger Titel" (click)="audio.command(deviceId(), 'prev')">
           <svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 5v14M19 5v14l-10-7z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" class="rb" aria-label="Stopp" (click)="audio.command(roomId(), 'stop')">
+        <button type="button" class="rb" aria-label="Stopp" (click)="audio.command(deviceId(), 'stop')">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
         </button>
-        <button type="button" class="rb main" [attr.aria-label]="playing() ? 'Pause' : 'Wiedergabe'" (click)="audio.togglePlay(roomId())">
+        <button type="button" class="rb main" [attr.aria-label]="playing() ? 'Pause' : 'Wiedergabe'" (click)="audio.togglePlay(deviceId())">
           @if (playing()) {
             <svg viewBox="0 0 24 24" width="26" height="26"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>
           } @else {
             <svg viewBox="0 0 24 24" width="26" height="26"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           }
         </button>
-        <button type="button" class="rb" aria-label="Nächster Titel" (click)="audio.command(roomId(), 'next')">
+        <button type="button" class="rb" aria-label="Nächster Titel" (click)="audio.command(deviceId(), 'next')">
           <svg viewBox="0 0 24 24" width="22" height="22"><path d="M18 5v14M5 5v14l10-7z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
         </button>
       </div>
       <div class="vol">
-        <button type="button" class="rb small" aria-label="Leiser" (click)="audio.command(roomId(), 'volDown')">
+        <button type="button" class="rb small" aria-label="Leiser" (click)="audio.command(deviceId(), 'volDown')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 10.5a2.5 2.5 0 0 1 0 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" class="rb small" [class.on]="state()?.mute" aria-label="Stumm" (click)="audio.toggleMute(roomId())">
+        <button type="button" class="rb small" [class.on]="state()?.mute" aria-label="Stumm" (click)="audio.toggleMute(deviceId())">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/>@if (state()?.mute) {<path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>} @else {<path d="M16 10.5a2.5 2.5 0 0 1 0 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>}</svg>
         </button>
         <select class="volsel" aria-label="Lautstärke wählen" (change)="pickVolume($event)">
@@ -47,7 +47,7 @@ import { SettingsService } from './settings.service';
             <option [value]="v" [selected]="v === state()?.volume">Lautstärke {{ v }}</option>
           }
         </select>
-        <button type="button" class="rb small" aria-label="Lauter" (click)="audio.command(roomId(), 'volUp')">
+        <button type="button" class="rb small" aria-label="Lauter" (click)="audio.command(deviceId(), 'volUp')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
       </div>
@@ -60,7 +60,7 @@ import { SettingsService } from './settings.service';
           </select>
         }
         @if (state()?.standby != null) {
-          <button type="button" class="pwr" [class.on]="!state()?.standby" [attr.aria-label]="state()?.standby ? 'Einschalten' : 'In Standby schalten'" (click)="audio.toggleStandby(roomId())">
+          <button type="button" class="pwr" [class.on]="!state()?.standby" [attr.aria-label]="state()?.standby ? 'Einschalten' : 'In Standby schalten'" (click)="audio.toggleStandby(deviceId())">
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             {{ state()?.standby ? 'Einschalten' : 'Standby' }}
           </button>
@@ -73,13 +73,13 @@ import { SettingsService } from './settings.service';
         <button type="button" class="head" (click)="open.emit()" aria-label="Audio-Details öffnen">
           <span class="title">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="14.5" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/></svg>
-            Audio · {{ state()?.name ?? 'Linn' }}
+            Audio · {{ audio.nameOf(deviceId()) }}
           </span>
           <span class="more">Details ›</span>
         </button>
         @if (state()?.phase === 'error') {
           <p class="err">{{ state()?.error }}</p>
-          <button type="button" class="editbtn" (click)="edit.emit()">IP-Adresse ändern oder Gerät entfernen</button>
+          <p class="hint">Adresse oder Gerät lassen sich unter Einstellungen → Geräte prüfen.</p>
         } @else if (!state() || state()?.phase === 'connecting') {
           <p class="hint">Verbinde mit dem Audio-Gerät …</p>
         }
@@ -107,10 +107,10 @@ import { SettingsService } from './settings.service';
         @if (state()?.shuffle != null || state()?.repeat != null) {
           <div class="modes">
             @if (state()?.shuffle != null) {
-              <button type="button" class="chip" [class.on]="state()?.shuffle" (click)="audio.toggleShuffle(roomId())">Zufall</button>
+              <button type="button" class="chip" [class.on]="state()?.shuffle" (click)="audio.toggleShuffle(deviceId())">Zufall</button>
             }
             @if (state()?.repeat != null) {
-              <button type="button" class="chip" [class.on]="state()?.repeat" (click)="audio.toggleRepeat(roomId())">Wiederholen</button>
+              <button type="button" class="chip" [class.on]="state()?.repeat" (click)="audio.toggleRepeat(deviceId())">Wiederholen</button>
             }
           </div>
         }
@@ -125,7 +125,7 @@ import { SettingsService } from './settings.service';
         <section class="card box fav">
           <div class="favhead">Radio-Favoriten</div>
           @for (r of state()!.radio!; track r.id) {
-            <button type="button" class="favrow" (click)="audio.playStation(roomId(), r)">
+            <button type="button" class="favrow" (click)="audio.playStation(deviceId(), r)">
               @if (r.art) { <img [src]="r.art" alt="" /> } @else { <span class="noimg">📻</span> }
               <span>{{ r.name }}</span>
             </button>
@@ -137,7 +137,6 @@ import { SettingsService } from './settings.service';
         <div class="irow"><span>Adresse</span><span>{{ ip() ?? '–' }}</span></div>
         <div class="irow"><span>Status</span><span>{{ statusText() }}</span></div>
         @if (state()?.error; as err) { <p class="err">{{ err }}</p> }
-        <button type="button" class="editbtn" (click)="edit.emit()">Audio-Gerät bearbeiten / entfernen</button>
         @if (services().length > 0) {
           <details>
             <summary>Technische Details</summary>
@@ -177,7 +176,6 @@ import { SettingsService } from './settings.service';
       .irow span:first-child { color: var(--mut); }
       details { margin-top: 6px; color: var(--mut); }
       .volsel { flex: 1; min-width: 0; max-width: 170px; height: 38px; border-radius: 19px; border: 0; background: var(--card-2); color: var(--txt); font-size: 13px; text-align: center; text-align-last: center; padding: 0 10px; }
-      .editbtn { margin-top: 8px; width: 100%; height: 38px; border-radius: 10px; border: 1px solid #2a4468; background: transparent; color: var(--acc); font-size: 13px; }
       .slider { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
       .slider input { flex: 1; accent-color: var(--acc); height: 28px; }
       .slider span { width: 28px; text-align: right; font-size: 12px; color: var(--mut); }
@@ -200,10 +198,9 @@ import { SettingsService } from './settings.service';
 })
 export class AudioComponent implements OnInit {
   readonly audio = inject(AudioService);
-  readonly roomId = input.required<string>();
+  readonly deviceId = input.required<string>();
   readonly mode = input<'card' | 'page'>('card');
   readonly open = output<void>();
-  readonly edit = output<void>();
   readonly settings = inject(SettingsService);
   readonly sliding = signal<number | null>(null);
 
@@ -211,29 +208,29 @@ export class AudioComponent implements OnInit {
 
   pickVolume(event: Event): void {
     const v = Number((event.target as HTMLSelectElement).value);
-    if (Number.isFinite(v) && (event.target as HTMLSelectElement).value !== '') void this.audio.setVolume(this.roomId(), v);
+    if (Number.isFinite(v) && (event.target as HTMLSelectElement).value !== '') void this.audio.setVolume(this.deviceId(), v);
   }
 
   pickSource(event: Event): void {
     const v = Number((event.target as HTMLSelectElement).value);
-    if (Number.isFinite(v)) void this.audio.selectSource(this.roomId(), v);
+    if (Number.isFinite(v)) void this.audio.selectSource(this.deviceId(), v);
   }
 
   seekTo(seconds: number): void {
-    void this.audio.seek(this.roomId(), seconds);
+    void this.audio.seek(this.deviceId(), seconds);
   }
 
   ngOnInit(): void {
-    if (this.mode() === 'page') void this.audio.loadRadio(this.roomId());
+    if (this.mode() === 'page') void this.audio.loadRadio(this.deviceId());
   }
 
   setVol(v: number): void {
     this.sliding.set(null);
-    void this.audio.setVolume(this.roomId(), v);
+    void this.audio.setVolume(this.deviceId(), v);
   }
 
-  readonly state = computed(() => this.audio.states()[this.roomId()] ?? null);
-  readonly ip = computed(() => this.audio.config()[this.roomId()] ?? null);
+  readonly state = computed(() => this.audio.states()[this.deviceId()] ?? null);
+  readonly ip = computed(() => this.audio.config()[this.deviceId()]?.ip ?? null);
   readonly services = computed(() => this.state()?.services ?? []);
   readonly playing = computed(() => this.state()?.transport === 'playing');
 

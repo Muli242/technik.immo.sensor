@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { ChartComponent } from './chart.component';
 import { HistoryService, Pt } from './history.service';
 import { SwitchbotService } from './switchbot.service';
@@ -49,6 +49,10 @@ export class HistoryComponent {
   readonly bt = inject(SwitchbotService);
   private readonly history = inject(HistoryService);
 
+  /** Sensor, dessen Verlauf gezeigt wird. */
+  readonly sensorId = input.required<string>();
+  private readonly sensor = computed(() => this.bt.sensors().find((s) => s.id === this.sensorId()) ?? null);
+
   readonly ranges = RANGES;
   readonly range = signal<Range>('24h');
 
@@ -56,7 +60,7 @@ export class HistoryComponent {
 
   readonly data = computed(() => {
     this.history.version();
-    const sensor = this.bt.selected();
+    const sensor = this.sensor();
     const end = Date.now();
     if (!sensor) return { temp: [] as Pt[], hum: [] as Pt[], end };
     const series = this.history.series(sensor.id, this.rangeMs());
@@ -71,7 +75,7 @@ export class HistoryComponent {
   }
 
   exportCsv(): void {
-    const sensor = this.bt.selected();
+    const sensor = this.sensor();
     if (!sensor) return;
     const { temp, hum } = this.history.series(sensor.id, 7 * 24 * HOUR);
     const rows = ['Zeit;Temperatur (°C);Luftfeuchtigkeit (%)'];

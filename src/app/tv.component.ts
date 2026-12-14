@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal, OnInit } from '@angular/core';
-import { DEFAULT_APPS, FAVORITE_SLOTS } from './tv';
+import { DEFAULT_APPS } from './tv';
 import { TvService } from './tv.service';
 
 /**
@@ -14,28 +14,28 @@ import { TvService } from './tv.service';
   template: `
     <ng-template #basics>
       <div class="ctl">
-        <button type="button" class="rb pwr" [class.on]="state()?.power === 'on'" aria-label="Ein oder Aus" (click)="tv.power(roomId())">
+        <button type="button" class="rb pwr" [class.on]="state()?.power === 'on'" aria-label="Ein oder Aus" (click)="tv.power(deviceId())">
           <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" class="rb" aria-label="Leiser" (click)="tv.key(roomId(), 'KEY_VOLDOWN')">
+        <button type="button" class="rb" aria-label="Leiser" (click)="tv.key(deviceId(), 'KEY_VOLDOWN')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 12h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" class="rb" aria-label="Stumm" (click)="tv.key(roomId(), 'KEY_MUTE')">
+        <button type="button" class="rb" aria-label="Stumm" (click)="tv.key(deviceId(), 'KEY_MUTE')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" class="rb" aria-label="Lauter" (click)="tv.key(roomId(), 'KEY_VOLUP')">
+        <button type="button" class="rb" aria-label="Lauter" (click)="tv.key(deviceId(), 'KEY_VOLUP')">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path d="M16 10.5a2.5 2.5 0 0 1 0 3M18.5 8a6 6 0 0 1 0 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
       </div>
       <div class="chan">
-        <button type="button" class="rb small" aria-label="Programm zurück" (click)="tv.key(roomId(), 'KEY_CHDOWN')">P −</button>
+        <button type="button" class="rb small" aria-label="Programm zurück" (click)="tv.key(deviceId(), 'KEY_CHDOWN')">P −</button>
         <select class="favsel" aria-label="Sender wählen" (change)="pickFavorite($event)">
           <option value="" selected>{{ favorites().length ? 'Sender wählen …' : 'Keine Favoriten (Details)' }}</option>
           @for (f of favorites(); track f.nr + f.name) {
             <option [value]="f.nr">{{ f.name !== '' ? f.name + ' · ' + f.nr : 'Programm ' + f.nr }}</option>
           }
         </select>
-        <button type="button" class="rb small" aria-label="Programm vor" (click)="tv.key(roomId(), 'KEY_CHUP')">P +</button>
+        <button type="button" class="rb small" aria-label="Programm vor" (click)="tv.key(deviceId(), 'KEY_CHUP')">P +</button>
       </div>
     </ng-template>
 
@@ -44,7 +44,7 @@ import { TvService } from './tv.service';
         <button type="button" class="head" (click)="open.emit()" aria-label="TV-Details öffnen">
           <span class="title">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 20h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            TV · {{ statusText() }}
+            {{ cfg()?.name ?? 'TV' }} · {{ statusText() }}
           </span>
           <span class="more">Details ›</span>
         </button>
@@ -78,26 +78,14 @@ import { TvService } from './tv.service';
         @if (favorites().length) {
           <div class="favgrid">
             @for (f of favorites(); track f.nr + f.name) {
-              <button type="button" class="fav" (click)="tv.channel(roomId(), f.nr)">
+              <button type="button" class="fav" (click)="tv.channel(deviceId(), f.nr)">
                 <b>{{ f.nr }}</b><span>{{ f.name }}</span>
               </button>
             }
           </div>
         }
-        <button type="button" class="editbtn" (click)="editFavs.set(!editFavs())">
-          {{ editFavs() ? 'Favoriten fertig' : 'Favoriten bearbeiten' }}
-        </button>
-        @if (editFavs()) {
-          <div class="favedit">
-            @for (f of allFavorites(); track $index; let i = $index) {
-              <div class="favrow">
-                <span class="idx">{{ i + 1 }}</span>
-                <input #n type="text" placeholder="Name, z. B. ZDF" [value]="f.name" (change)="saveFav(i, n.value, r.value)" />
-                <input #r type="text" inputmode="numeric" maxlength="5" placeholder="Nr." [value]="f.nr" (change)="saveFav(i, n.value, r.value)" />
-              </div>
-            }
-            <p class="hint">Bis zu {{ slots }} Sender mit Name und Programmnummer. Leere Zeilen werden nicht angezeigt.</p>
-          </div>
+        @if (!favorites().length) {
+          <p class="hint">Favoriten legst du unter Einstellungen → Geräte → Fernseher an.</p>
         }
       </section>
 
@@ -140,17 +128,16 @@ import { TvService } from './tv.service';
         <div class="head static"><span class="title">Apps</span></div>
         <div class="apps">
           @for (a of apps(); track a.id) {
-            <button type="button" (click)="tv.launch(roomId(), a.id)">{{ a.name }}</button>
+            <button type="button" (click)="tv.launch(deviceId(), a.id)">{{ a.name }}</button>
           }
         </div>
-        <button type="button" class="editbtn" (click)="tv.loadApps(roomId())">Installierte Apps vom Fernseher laden</button>
+        <button type="button" class="editbtn" (click)="tv.loadApps(deviceId())">Installierte Apps vom Fernseher laden</button>
       </section>
 
       <section class="card box info">
         <div class="irow"><span>Adresse</span><span>{{ cfg()?.ip ?? '–' }}</span></div>
         <div class="irow"><span>MAC-Adresse</span><span>{{ cfg()?.mac || 'nicht eingetragen' }}</span></div>
         <div class="irow"><span>Gekoppelt</span><span>{{ cfg()?.token ? 'ja' : 'nein' }}</span></div>
-        <button type="button" class="editbtn" (click)="edit.emit()">TV bearbeiten / entfernen</button>
       </section>
     }
   `,
@@ -182,10 +169,6 @@ import { TvService } from './tv.service';
       .fav { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border-radius: 10px; border: 0; background: var(--card-2); color: var(--txt); text-align: left; min-width: 0; }
       .fav b { min-width: 28px; color: var(--acc); font-size: 15px; }
       .fav span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .favedit { margin-top: 10px; }
-      .favrow { display: grid; grid-template-columns: 22px 1fr 76px; gap: 8px; align-items: center; margin-top: 6px; }
-      .favrow .idx { color: var(--mut); font-size: 12px; text-align: right; }
-      .favrow input { height: 38px; min-width: 0; border-radius: 8px; border: 0.5px solid var(--line); background: var(--bg-2); color: var(--txt); font-size: 14px; padding: 0 10px; }
       .dpad { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; justify-content: center; }
       .dpad button { height: 52px; }
       .dpad .ok { background: var(--acc); color: #0b1626; font-weight: 600; }
@@ -203,21 +186,17 @@ import { TvService } from './tv.service';
   imports: [NgTemplateOutlet],
 })
 export class TvComponent implements OnInit {
-  readonly roomId = input.required<string>();
+  readonly deviceId = input.required<string>();
   readonly mode = input<'card' | 'page'>('card');
   readonly open = output<void>();
-  readonly edit = output<void>();
   readonly tv = inject(TvService);
 
   readonly digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
-  readonly slots = FAVORITE_SLOTS;
   readonly nr = signal('');
-  readonly editFavs = signal(false);
 
-  readonly cfg = computed(() => this.tv.cfg(this.roomId()));
-  readonly state = computed(() => this.tv.stateOf(this.roomId()));
-  readonly allFavorites = computed(() => this.cfg()?.favorites ?? []);
-  readonly favorites = computed(() => this.allFavorites().filter((f) => f.nr !== ''));
+  readonly cfg = computed(() => this.tv.cfg(this.deviceId()));
+  readonly state = computed(() => this.tv.stateOf(this.deviceId()));
+  readonly favorites = computed(() => (this.cfg()?.favorites ?? []).filter((f) => f.nr !== ''));
   readonly apps = computed(() => this.state()?.apps ?? DEFAULT_APPS);
 
   readonly statusText = computed(() => {
@@ -226,18 +205,18 @@ export class TvComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.tv.refresh(this.roomId());
+    void this.tv.refresh(this.deviceId());
   }
 
   key(key: string): void {
-    void this.tv.key(this.roomId(), key);
+    void this.tv.key(this.deviceId(), key);
   }
 
   pickFavorite(event: Event): void {
     const select = event.target as HTMLSelectElement;
     const nr = select.value;
     select.value = '';
-    if (nr !== '') void this.tv.channel(this.roomId(), nr);
+    if (nr !== '') void this.tv.channel(this.deviceId(), nr);
   }
 
   setNr(event: Event): void {
@@ -254,10 +233,7 @@ export class TvComponent implements OnInit {
 
   go(): void {
     const nr = this.nr();
-    if (nr !== '') void this.tv.channel(this.roomId(), nr);
+    if (nr !== '') void this.tv.channel(this.deviceId(), nr);
   }
 
-  saveFav(index: number, name: string, nr: string): void {
-    this.tv.setFavorite(this.roomId(), index, { name, nr });
-  }
 }

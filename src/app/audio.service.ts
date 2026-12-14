@@ -1,7 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { isNative } from './ble-native';
 import { load, save } from './storage';
-import { SwitchbotService } from './switchbot.service';
+import { newId } from './migrate';
+import { RoomsService } from './rooms.service';
 import {
   Command,
   RadioStation,
@@ -50,8 +51,23 @@ export interface AudioState {
   radio: RadioStation[] | null;
 }
 
-const AUDIO_KEY = 'raumklima.audio';
+const AUDIO_KEY = 'raumklima.devices.audio';
 const POLL_MS = 3000;
+
+/** Ein Audio-Gerät (Linn) mit eigenem Namen und Adresse. */
+export interface AudioConfig {
+  name: string;
+  ip: string;
+}
+
+function readConfig(): Record<string, AudioConfig> {
+  const raw = load<Record<string, Partial<AudioConfig>>>(AUDIO_KEY, {}) ?? {};
+  const out: Record<string, AudioConfig> = {};
+  for (const [id, v] of Object.entries(raw)) {
+    if (v && typeof v.ip === 'string' && v.ip.trim() !== '') out[id] = { name: String(v.name ?? '').trim() || 'Audio', ip: v.ip.trim() };
+  }
+  return out;
+}
 
 function empty(phase: AudioState['phase']): AudioState {
   return {
@@ -79,28 +95,32 @@ function empty(phase: AudioState['phase']): AudioState {
 @Injectable({ providedIn: 'root' })
 export class AudioService {
   readonly available = isNative;
-  /** Adresse (IP) des Audio-Geräts je Raum (Sensor-ID). */
-  readonly config = signal<Record<string, string>>(load<Record<string, string>>(AUDIO_KEY, {}));
+  /** Alle Audio-Geräte nach Geräte-Kennung. */
+  readonly config = signal<Record<string, AudioConfig>>(readConfig());
   readonly states = signal<Record<string, AudioState>>({});
 
-  private readonly bt = inject(SwitchbotService);
+  private readonly rooms = inject(RoomsService);
   private readonly clients = new Map<string, UpnpClient>();
   private transport: UpnpTransport = Upnp;
   private busy = new Set<string>();
   private sourcesTried = new Set<string>();
 
-  /** Adresse des Audio-Geräts des gewählten Raums, sonst null. */
-  readonly selectedIp = computed(() => {
-    const s = this.bt.selected();
-    return this.available && s && !this.bt.showAll() ? (this.config()[s.id] ?? null) : null;
+  /** Audio-Gerät des gewählten Raums, sonst null. */
+  readonly selectedDevice = computed(() => {
+    const id = this.rooms.selected()?.audio ?? null;
+    return this.available && id && this.config()[id] ? id : null;
   });
+
+  readonly devices = computed(() =>
+    Object.entries(this.config()).map(([id, c]) => ({ id, ...c })),
+  );
 
   constructor() {
     if (this.available) {
       setInterval(() => {
-        const s = this.bt.selected();
-        if (s && this.selectedIp() && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-          void this.refresh(s.id);
+        const id = this.selectedDevice();
+        if (id && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+          void this.refresh(id);
         }
       }, POLL_MS);
     }
@@ -112,29 +132,56 @@ export class AudioService {
     this.clients.clear();
   }
 
-  ipOf(roomId: string): string | null {
-    return this.config()[roomId] ?? null;
+  ipOf(deviceId: string): string | null {
+    return this.config()[deviceId]?.ip ?? null;
   }
 
-  stateOf(roomId: string): AudioState | null {
-    return this.states()[roomId] ?? null;
+  nameOf(deviceId: string): string {
+    return this.config()[deviceId]?.name ?? 'Audio';
   }
 
-  setIp(roomId: string, ip: string): void {
-    const value = ip.trim();
-    const next = { ...this.config() };
-    if (value === '') delete next[roomId];
-    else next[roomId] = value;
+  stateOf(deviceId: string): AudioState | null {
+    return this.states()[deviceId] ?? null;
+  }
+
+  /** Legt ein Audio-Gerät an oder ändert es. */
+  setDevice(deviceId: string, value: { name: string; ip: string }): void {
+    const ip = value.ip.trim();
+    if (ip === '') {
+      this.removeDevice(deviceId);
+      return;
+    }
+    const next = { ...this.config(), [deviceId]: { name: value.name.trim() || 'Audio', ip } };
     this.config.set(next);
     save(AUDIO_KEY, next);
-    this.clients.delete(roomId);
-    this.sourcesTried.delete(roomId);
+    this.clients.delete(deviceId);
+    this.sourcesTried.delete(deviceId);
     this.states.update((s) => {
       const copy = { ...s };
-      delete copy[roomId];
+      delete copy[deviceId];
       return copy;
     });
-    if (value !== '') void this.refresh(roomId);
+    void this.refresh(deviceId);
+  }
+
+  add(value: { name: string; ip: string }): string {
+    const id = newId('a');
+    this.setDevice(id, value);
+    return id;
+  }
+
+  removeDevice(deviceId: string): void {
+    const next = { ...this.config() };
+    delete next[deviceId];
+    this.config.set(next);
+    save(AUDIO_KEY, next);
+    this.clients.delete(deviceId);
+    this.sourcesTried.delete(deviceId);
+    this.states.update((s) => {
+      const copy = { ...s };
+      delete copy[deviceId];
+      return copy;
+    });
   }
 
   /** Verbindung prüfen, ohne etwas zu speichern. */
@@ -144,36 +191,36 @@ export class AudioService {
     return { name: client.names[0] ?? 'UPnP-Gerät', services: client.services.map((s) => s.type) };
   }
 
-  private patch(roomId: string, changes: Partial<AudioState>): void {
-    this.states.update((all) => ({ ...all, [roomId]: { ...(all[roomId] ?? empty('connecting')), ...changes } }));
+  private patch(deviceId: string, changes: Partial<AudioState>): void {
+    this.states.update((all) => ({ ...all, [deviceId]: { ...(all[deviceId] ?? empty('connecting')), ...changes } }));
   }
 
-  private async clientFor(roomId: string): Promise<UpnpClient> {
-    const existing = this.clients.get(roomId);
+  private async clientFor(deviceId: string): Promise<UpnpClient> {
+    const existing = this.clients.get(deviceId);
     if (existing) return existing;
-    const ip = this.ipOf(roomId);
+    const ip = this.ipOf(deviceId);
     if (!ip) throw new Error('Kein Audio-Gerät eingetragen.');
     const client = new UpnpClient(this.transport, ip);
     await client.connect();
-    this.clients.set(roomId, client);
-    this.patch(roomId, { name: client.names[0] ?? null, services: client.services.map((s) => s.type) });
+    this.clients.set(deviceId, client);
+    this.patch(deviceId, { name: client.names[0] ?? null, services: client.services.map((s) => s.type) });
     return client;
   }
 
   /** Zustand des Geräts abfragen (Wiedergabe, Lautstärke, Titel). */
-  async refresh(roomId: string): Promise<void> {
-    if (this.busy.has(roomId) || !this.ipOf(roomId)) return;
-    this.busy.add(roomId);
+  async refresh(deviceId: string): Promise<void> {
+    if (this.busy.has(deviceId) || !this.ipOf(deviceId)) return;
+    this.busy.add(deviceId);
     try {
-      if (!this.states()[roomId]) this.patch(roomId, { phase: 'connecting' });
-      const client = await this.clientFor(roomId);
+      if (!this.states()[deviceId]) this.patch(deviceId, { phase: 'connecting' });
+      const client = await this.clientFor(deviceId);
       const status = await readStatus(client);
       if (!status.answered) {
-        this.clients.delete(roomId);
-        this.patch(roomId, { phase: 'error', error: 'Das Gerät antwortet nicht auf Abfragen.' });
+        this.clients.delete(deviceId);
+        this.patch(deviceId, { phase: 'error', error: 'Das Gerät antwortet nicht auf Abfragen.' });
         return;
       }
-      this.patch(roomId, {
+      this.patch(deviceId, {
         phase: 'ok',
         error: null,
         transport: status.transport,
@@ -188,111 +235,111 @@ export class AudioService {
         repeat: status.repeat,
         sourceIndex: status.sourceIndex,
       });
-      if (this.states()[roomId]?.sources.length === 0 && !this.sourcesTried.has(roomId)) {
-        this.sourcesTried.add(roomId);
+      if (this.states()[deviceId]?.sources.length === 0 && !this.sourcesTried.has(deviceId)) {
+        this.sourcesTried.add(deviceId);
         try {
-          this.patch(roomId, { sources: await readSources(client) });
+          this.patch(deviceId, { sources: await readSources(client) });
         } catch {
           /* Quellen sind optional */
         }
       }
     } catch (e: any) {
-      this.clients.delete(roomId);
-      this.patch(roomId, { phase: 'error', error: e?.message ?? String(e) });
+      this.clients.delete(deviceId);
+      this.patch(deviceId, { phase: 'error', error: e?.message ?? String(e) });
     } finally {
-      this.busy.delete(roomId);
+      this.busy.delete(deviceId);
     }
   }
 
   /** Sendet einen Befehl und liest danach den Zustand neu. */
-  async command(roomId: string, cmd: Command): Promise<void> {
+  async command(deviceId: string, cmd: Command): Promise<void> {
     try {
-      const client = await this.clientFor(roomId);
+      const client = await this.clientFor(deviceId);
       await runCommand(client, cmd);
       // Das Gerät braucht einen Moment, bis der neue Zustand gemeldet wird.
-      setTimeout(() => void this.refresh(roomId), 400);
+      setTimeout(() => void this.refresh(deviceId), 400);
     } catch (e: any) {
-      this.clients.delete(roomId);
-      this.patch(roomId, { phase: 'error', error: e?.message ?? String(e) });
+      this.clients.delete(deviceId);
+      this.patch(deviceId, { phase: 'error', error: e?.message ?? String(e) });
     }
   }
 
   /** Stellt die Lautstärke direkt ein. */
-  async setVolume(roomId: string, value: number): Promise<void> {
+  async setVolume(deviceId: string, value: number): Promise<void> {
     try {
-      const client = await this.clientFor(roomId);
+      const client = await this.clientFor(deviceId);
       await setVolume(client, value);
-      this.patch(roomId, { volume: Math.round(value) });
-      setTimeout(() => void this.refresh(roomId), 400);
+      this.patch(deviceId, { volume: Math.round(value) });
+      setTimeout(() => void this.refresh(deviceId), 400);
     } catch (e: any) {
-      this.patch(roomId, { phase: 'error', error: e?.message ?? String(e) });
+      this.patch(deviceId, { phase: 'error', error: e?.message ?? String(e) });
     }
   }
 
   /** Führt eine Aktion aus und liest danach den Zustand neu; Fehler erscheinen in der Karte. */
-  private async act(roomId: string, fn: (client: UpnpClient) => Promise<void>): Promise<void> {
+  private async act(deviceId: string, fn: (client: UpnpClient) => Promise<void>): Promise<void> {
     try {
-      const client = await this.clientFor(roomId);
+      const client = await this.clientFor(deviceId);
       await fn(client);
-      setTimeout(() => void this.refresh(roomId), 400);
+      setTimeout(() => void this.refresh(deviceId), 400);
     } catch (e: any) {
-      this.patch(roomId, { error: e?.message ?? String(e) });
+      this.patch(deviceId, { error: e?.message ?? String(e) });
     }
   }
 
-  toggleMute(roomId: string): Promise<void> {
-    const next = !(this.stateOf(roomId)?.mute ?? false);
-    this.patch(roomId, { mute: next });
-    return this.act(roomId, (c) => setMute(c, next));
+  toggleMute(deviceId: string): Promise<void> {
+    const next = !(this.stateOf(deviceId)?.mute ?? false);
+    this.patch(deviceId, { mute: next });
+    return this.act(deviceId, (c) => setMute(c, next));
   }
 
-  toggleStandby(roomId: string): Promise<void> {
-    const next = !(this.stateOf(roomId)?.standby ?? false);
-    this.patch(roomId, { standby: next });
-    return this.act(roomId, (c) => setStandby(c, next));
+  toggleStandby(deviceId: string): Promise<void> {
+    const next = !(this.stateOf(deviceId)?.standby ?? false);
+    this.patch(deviceId, { standby: next });
+    return this.act(deviceId, (c) => setStandby(c, next));
   }
 
-  selectSource(roomId: string, index: number): Promise<void> {
-    this.patch(roomId, { sourceIndex: index });
-    return this.act(roomId, (c) => setSource(c, index));
+  selectSource(deviceId: string, index: number): Promise<void> {
+    this.patch(deviceId, { sourceIndex: index });
+    return this.act(deviceId, (c) => setSource(c, index));
   }
 
-  seek(roomId: string, seconds: number): Promise<void> {
-    return this.act(roomId, (c) => seekTo(c, seconds));
+  seek(deviceId: string, seconds: number): Promise<void> {
+    return this.act(deviceId, (c) => seekTo(c, seconds));
   }
 
-  toggleShuffle(roomId: string): Promise<void> {
-    const next = !(this.stateOf(roomId)?.shuffle ?? false);
-    this.patch(roomId, { shuffle: next });
-    return this.act(roomId, (c) => setShuffle(c, next));
+  toggleShuffle(deviceId: string): Promise<void> {
+    const next = !(this.stateOf(deviceId)?.shuffle ?? false);
+    this.patch(deviceId, { shuffle: next });
+    return this.act(deviceId, (c) => setShuffle(c, next));
   }
 
-  toggleRepeat(roomId: string): Promise<void> {
-    const next = !(this.stateOf(roomId)?.repeat ?? false);
-    this.patch(roomId, { repeat: next });
-    return this.act(roomId, (c) => setRepeat(c, next));
+  toggleRepeat(deviceId: string): Promise<void> {
+    const next = !(this.stateOf(deviceId)?.repeat ?? false);
+    this.patch(deviceId, { repeat: next });
+    return this.act(deviceId, (c) => setRepeat(c, next));
   }
 
   /** Lädt die Radio-Favoriten (einmal je Raum; leer, wenn das Gerät keine hat). */
-  async loadRadio(roomId: string, force = false): Promise<void> {
-    if (!force && this.stateOf(roomId)?.radio) return;
+  async loadRadio(deviceId: string, force = false): Promise<void> {
+    if (!force && this.stateOf(deviceId)?.radio) return;
     try {
-      const client = await this.clientFor(roomId);
-      this.patch(roomId, { radio: await readRadio(client) });
+      const client = await this.clientFor(deviceId);
+      this.patch(deviceId, { radio: await readRadio(client) });
     } catch (e: any) {
-      this.patch(roomId, { radio: [], error: e?.message ?? String(e) });
+      this.patch(deviceId, { radio: [], error: e?.message ?? String(e) });
     }
   }
 
-  playStation(roomId: string, station: RadioStation): Promise<void> {
-    const st = this.stateOf(roomId);
+  playStation(deviceId: string, station: RadioStation): Promise<void> {
+    const st = this.stateOf(deviceId);
     const radioSource = st?.sources.find((s) => s.type.toLowerCase() === 'radio') ?? null;
-    return this.act(roomId, (c) => playStation(c, station, radioSource, st?.sourceIndex ?? null));
+    return this.act(deviceId, (c) => playStation(c, station, radioSource, st?.sourceIndex ?? null));
   }
 
   /** Play/Pause je nach aktuellem Zustand. */
-  async togglePlay(roomId: string): Promise<void> {
-    const playing = this.stateOf(roomId)?.transport === 'playing';
-    await this.command(roomId, playing ? 'pause' : 'play');
+  async togglePlay(deviceId: string): Promise<void> {
+    const playing = this.stateOf(deviceId)?.transport === 'playing';
+    await this.command(deviceId, playing ? 'pause' : 'play');
   }
 }
