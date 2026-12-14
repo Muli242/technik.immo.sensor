@@ -38,6 +38,8 @@ export interface TvState {
   apps: TvApp[] | null;
 }
 
+const EMPTY_STATE: TvState = { error: '', power: null, busy: false, apps: null };
+
 function emptyFavorites(): TvFavorite[] {
   return Array.from({ length: FAVORITE_SLOTS }, () => ({ name: '', nr: '' }));
 }
@@ -108,7 +110,7 @@ export class TvService {
   private patch(roomId: string, change: Partial<TvState>): void {
     this.states.update((all) => ({
       ...all,
-      [roomId]: { error: '', power: null, busy: false, apps: null, ...(all[roomId] ?? {}), ...change },
+      [roomId]: { ...(all[roomId] ?? EMPTY_STATE), ...change },
     }));
   }
 
