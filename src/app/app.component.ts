@@ -4,13 +4,15 @@ import { AudioService } from './audio.service';
 import { HistoryComponent } from './history.component';
 import { RingComponent } from './ring.component';
 import { SettingsComponent } from './settings.component';
+import { TvComponent } from './tv.component';
+import { TvService } from './tv.service';
 import { SettingsService } from './settings.service';
 import { swipeDirection } from './swipe';
 import { ALL_ID, Sensor, SwitchbotService } from './switchbot.service';
 import { UpdateService } from './update.service';
 
 type View = 'overview' | 'settings';
-type Page = 'room' | 'sensor' | 'audio';
+type Page = 'room' | 'sensor' | 'audio' | 'tv';
 
 const COLOR_COLD = '#5aa9ff';
 const COLOR_OK = '#3fd0c0';
@@ -22,7 +24,7 @@ const BATTERY_MIN = 15;
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RingComponent, HistoryComponent, SettingsComponent, AudioComponent],
+  imports: [RingComponent, HistoryComponent, SettingsComponent, AudioComponent, TvComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
@@ -31,6 +33,7 @@ export class AppComponent {
   readonly bt = inject(SwitchbotService);
   readonly update = inject(UpdateService);
   readonly audio = inject(AudioService);
+  readonly tv = inject(TvService);
   private readonly settings = inject(SettingsService);
   private swipeStartPoint: { x: number; y: number; t: number } | null = null;
 
@@ -42,6 +45,11 @@ export class AppComponent {
   readonly editing = signal<Sensor | null>(null);
   readonly editName = signal('');
   readonly editIp = signal('');
+  readonly editTvIp = signal('');
+  readonly editTvMac = signal('');
+  /** Token aus einer erfolgreichen Kopplung im Dialog (wird beim Speichern übernommen). */
+  private editTvToken: { ip: string; token: string | null } | null = null;
+  readonly tvTest = signal<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text: string }>({ kind: 'idle', text: '' });
   readonly testState = signal<{ kind: 'idle' | 'busy' | 'ok' | 'error'; text: string }>({ kind: 'idle', text: '' });
   readonly sel = this.bt.selected;
   /** Richtung der Einblend-Animation nach dem Wischen. */
@@ -159,6 +167,36 @@ export class AppComponent {
     this.editName.set(sensor.name);
     this.editIp.set(this.audio.ipOf(sensor.id) ?? '');
     this.testState.set({ kind: 'idle', text: '' });
+    this.editTvIp.set(this.tv.cfg(sensor.id)?.ip ?? '');
+    this.editTvMac.set(this.tv.cfg(sensor.id)?.mac ?? '');
+    this.editTvToken = null;
+    this.tvTest.set({ kind: 'idle', text: '' });
+  }
+
+  /** Verbindet mit dem Fernseher (beim ersten Mal muss dort "Zugriff erlauben" bestätigt werden). */
+  async testTv(): Promise<void> {
+    const ip = this.editTvIp().trim();
+    if (ip === '') {
+      this.tvTest.set({ kind: 'error', text: 'Bitte zuerst die IP-Adresse eintragen.' });
+      return;
+    }
+    const known = this.editing() ? this.tv.cfg(this.editing()!.id) : null;
+    this.tvTest.set({ kind: 'busy', text: 'Verbinde … Falls der Fernseher fragt, „Zugriff erlauben“ mit der Fernbedienung bestätigen.' });
+    try {
+      const token = await this.tv.pair(ip, known && known.ip === ip ? known.token : null);
+      this.editTvToken = { ip, token };
+      this.tvTest.set({ kind: 'ok', text: 'Fernseher verbunden und gekoppelt.' });
+    } catch (e: any) {
+      this.tvTest.set({ kind: 'error', text: e?.message ?? String(e) });
+    }
+  }
+
+  removeTv(): void {
+    const sensor = this.editing();
+    if (!sensor) return;
+    this.tv.remove(sensor.id);
+    this.editing.set(null);
+    if (this.page() === 'tv') this.leavePage();
   }
 
   async testAudio(): Promise<void> {
@@ -199,6 +237,14 @@ export class AppComponent {
     if (this.audio.available) {
       const ip = this.editIp().trim();
       if (ip !== (this.audio.ipOf(sensor.id) ?? '')) this.audio.setIp(sensor.id, ip);
+    }
+    if (this.tv.available) {
+      const tvIp = this.editTvIp().trim();
+      const old = this.tv.cfg(sensor.id);
+      const paired = this.editTvToken && this.editTvToken.ip === tvIp ? this.editTvToken.token : undefined;
+      if (tvIp !== (old?.ip ?? '') || this.editTvMac().trim() !== (old?.mac ?? '') || paired !== undefined) {
+        this.tv.setConfig(sensor.id, { ip: tvIp, mac: this.editTvMac(), token: paired });
+      }
     }
     this.editing.set(null);
   }

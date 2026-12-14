@@ -164,6 +164,16 @@
                 }
               }
 
+              @if (tv.available) {
+                @if (tv.cfg(s.id)) {
+                  <app-tv [roomId]="s.id" mode="card" (open)="openPage('tv')" (edit)="edit(s)" />
+                } @else {
+                  <button type="button" class="card add-audio" (click)="edit(s)">
+                    <span>TV hinzufügen</span><span>+</span>
+                  </button>
+                }
+              }
+
               <p class="updated">{{ ageText() }}</p>
             }
 
@@ -228,7 +238,7 @@
 
             <app-history />
           </div>
-        } @else {
+        } @else if (page() === 'audio') {
           <div class="subpage">
             <div class="sub-head">
               <button type="button" class="icon-btn" aria-label="Zurück" (click)="back()">
@@ -237,6 +247,16 @@
               <h1>Audio · {{ s.name }}</h1>
             </div>
             <app-audio [roomId]="s.id" mode="page" (edit)="edit(s)" />
+          </div>
+        } @else {
+          <div class="subpage">
+            <div class="sub-head">
+              <button type="button" class="icon-btn" aria-label="Zurück" (click)="back()">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+              <h1>TV · {{ s.name }}</h1>
+            </div>
+            <app-tv [roomId]="s.id" mode="page" (edit)="edit(s)" />
           </div>
         }
       } @else {
@@ -265,6 +285,21 @@
           }
           @if (audio.ipOf(ed.id)) {
             <button type="button" class="btn wide danger" (click)="removeAudio()">Audio-Gerät entfernen</button>
+          }
+        }
+        @if (tv.available) {
+          <label class="fl" for="etv">Fernseher Samsung (IP-Adresse)</label>
+          <input id="etv" class="inp" type="text" inputmode="decimal" placeholder="z. B. 192.168.1.50"
+                 [value]="editTvIp()" (input)="onField(editTvIp, $event)" />
+          <label class="fl" for="etvmac">MAC-Adresse (zum Einschalten)</label>
+          <input id="etvmac" class="inp" type="text" placeholder="z. B. 68:72:C3:31:B2:AD"
+                 [value]="editTvMac()" (input)="onField(editTvMac, $event)" />
+          <button type="button" class="btn wide" (click)="testTv()">Verbinden und koppeln</button>
+          @if (tvTest().kind !== 'idle') {
+            <p class="test" [class.ok]="tvTest().kind === 'ok'" [class.bad]="tvTest().kind === 'error'">{{ tvTest().text }}</p>
+          }
+          @if (tv.cfg(ed.id)) {
+            <button type="button" class="btn wide danger" (click)="removeTv()">Fernseher entfernen</button>
           }
         }
         <button type="button" class="btn primary wide" (click)="saveEdit()">Speichern</button>

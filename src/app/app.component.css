@@ -100,6 +100,7 @@
 .sheet {
   width: 100%; max-width: 480px; background: var(--bg-2); border-radius: 18px 18px 0 0; border: 0.5px solid var(--line);
   padding: 18px 16px calc(16px + var(--inset-bottom)); display: flex; flex-direction: column; gap: 10px;
+  max-height: 92vh; overflow-y: auto;
 }
 .sheet h2 { margin: 0 0 4px; font-size: 17px; font-weight: 500; }
 .sheet-hint { margin: 6px 0 10px; font-size: 14px; color: var(--mut); line-height: 1.45; }

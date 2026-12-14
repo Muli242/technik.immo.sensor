@@ -76,7 +76,7 @@ jobs:
       - name: Android-Projekt anlegen
         run: |
           npx cap add android
-          VERSION_CODE="$(( $(date +%s) / 60 ))" VERSION_NAME="0.9.${GITHUB_RUN_NUMBER}" python3 scripts/prepare-android.py
+          VERSION_CODE="$(( $(date +%s) / 60 ))" VERSION_NAME="0.10.${GITHUB_RUN_NUMBER}" python3 scripts/prepare-android.py
           npx cap sync android
       - name: APK bauen
         working-directory: android

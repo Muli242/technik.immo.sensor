@@ -72,7 +72,8 @@ manifest.write_text(m)
 # --- Netzwerkbrücke für UPnP (Audio-Geräte) -------------------------------------------------------
 java_dir = android / 'app' / 'src' / 'main' / 'java' / 'de' / 'muli242' / 'raumklima'
 java_dir.mkdir(parents=True, exist_ok=True)
-shutil.copy(root / 'native' / 'UpnpPlugin.java', java_dir / 'UpnpPlugin.java')
+for name in ('UpnpPlugin', 'TvPlugin', 'TvSocket'):
+    shutil.copy(root / 'native' / (name + '.java'), java_dir / (name + '.java'))
 (java_dir / 'MainActivity.java').write_text(
     '''package de.muli242.raumklima;
 
@@ -84,6 +85,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(UpnpPlugin.class);
+        registerPlugin(TvPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

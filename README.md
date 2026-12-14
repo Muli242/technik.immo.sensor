@@ -67,3 +67,7 @@ npm start
   - Repository umbenennen: In GitHub unter Settings → Repository name ändern, dann einmal neu bauen lassen und die neue APK installieren (die Update-Adressen in älteren Versionen zeigen auf den alten Namen).
   - Audio: Quelle wählen, Standby, Stumm, Spulen (Regler auf der Detailseite), Zufall und Wiederholen, Radio-Favoriten (Detailseite). Was das Gerät nicht kennt, wird nicht angezeigt.
   - Einstellungen → "Sichern und Wiederherstellen": alle Einstellungen als Text exportieren (kopieren oder teilen) und wieder importieren (einfügen oder Datei wählen). Der Verlauf kann optional mitgesichert werden.
+- **Neu in 0.10 (Samsung-TV):**
+  - TV je Raum: IP-Adresse und MAC-Adresse im Raum-Dialog eintragen, "Verbinden und koppeln" tippen und beim ersten Mal am Fernseher "Zugriff erlauben" bestätigen. Das Token wird gespeichert (und mit der Sicherung exportiert).
+  - Karte auf der Raum-Seite: Ein/Aus, Leiser, Stumm, Lauter, Programm +/-, Auswahl der Favoriten. Detailseite: Programmnummer eingeben (Ziffernblock), 10 frei belegbare Favoriten (Name und Nummer), Fernbedienung, Apps.
+  - Technik: WebSocket (wss, Port 8002) über das native Modul `native/TvPlugin.java` und `native/TvSocket.java` (kein Fremdcode); Ein/Aus-Zustand per `http://<ip>:8001/api/v2/`; Einschalten per Wake-on-LAN.
