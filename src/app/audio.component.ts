@@ -127,6 +127,8 @@ import { RadioStation } from './upnp';
       @if (showFav() && !state()?.radio?.length) {
         <section class="card box fav">
           <div class="favhead">{{ state()?.radio ? 'Keine Radio-Favoriten gefunden.' : 'Lade Radio-Favoriten …' }}</div>
+          @if (state()?.radioInfo; as ri) { <pre class="raw">{{ ri }}</pre> }
+          @if (state()?.error; as err) { <p class="err">{{ err }}</p> }
         </section>
       }
       @if (showFav() && state()?.radio?.length) {

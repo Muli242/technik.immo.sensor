@@ -49,6 +49,7 @@ export interface AudioState {
   sources: SourceInfo[];
   /** Radio-Favoriten; null = noch nicht geladen. */
   radio: RadioStation[] | null;
+  radioInfo: string | null;
 }
 
 const AUDIO_KEY = 'raumklima.devices.audio';
@@ -88,6 +89,7 @@ function empty(phase: AudioState['phase']): AudioState {
     sourceIndex: null,
     sources: [],
     radio: null,
+    radioInfo: null,
   };
 }
 
@@ -325,7 +327,9 @@ export class AudioService {
     if (!force && this.stateOf(deviceId)?.radio) return;
     try {
       const client = await this.clientFor(deviceId);
-      this.patch(deviceId, { radio: await readRadio(client) });
+      const info = { text: '' };
+      const radio = await readRadio(client, info);
+      this.patch(deviceId, { radio, radioInfo: info.text });
     } catch (e: any) {
       this.patch(deviceId, { radio: [], error: e?.message ?? String(e) });
     }

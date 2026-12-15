@@ -480,12 +480,8 @@ export function cleanStations(list: RadioStation[]): RadioStation[] {
   const seen = new Set<string>();
   const out: RadioStation[] = [];
   for (const s of list) {
-    const uri = (s.uri ?? '').trim();
-    const name = (s.name ?? '').trim();
-    // Nur echte Platzhalter entfernen: ohne Adresse, oder ohne Namen und ohne brauchbare Adresse.
-    if (s.id === 0 || uri === '') continue;
-    if (name === '' && !/^[a-z][a-z0-9+.-]*:\/\//i.test(uri)) continue;
-    const key = s.id + '|' + uri;
+    if ((s.uri ?? '').trim() === '') continue;
+    const key = s.id + '|' + s.uri;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(s);
@@ -494,12 +490,21 @@ export function cleanStations(list: RadioStation[]): RadioStation[] {
 }
 
 /** Radio-Favoriten (OpenHome "Radio"). Leer, wenn das Gerät den Dienst nicht hat. */
-export async function readRadio(client: UpnpClient): Promise<RadioStation[]> {
-  if (!client.has(OH + 'Radio:')) return [];
+export async function readRadio(client: UpnpClient, info?: { text: string }): Promise<RadioStation[]> {
+  if (!client.has(OH + 'Radio:')) {
+    if (info) info.text = 'Das Gerät meldet keinen Radio-Dienst (OpenHome Radio).';
+    return [];
+  }
   const ids = decodeIdArray((await client.call(OH + 'Radio:', 'IdArray')).Array);
-  if (ids.length === 0) return [];
-  const list = await client.call(OH + 'Radio:', 'ReadList', { IdList: ids.filter((id) => id !== 0).slice(0, 200).join(' ') });
-  return cleanStations(parseChannelList(list.ChannelList));
+  if (ids.length === 0) {
+    if (info) info.text = 'Die Id-Liste des Geräts ist leer.';
+    return [];
+  }
+  const list = await client.call(OH + 'Radio:', 'ReadList', { IdList: ids.slice(0, 200).join(' ') });
+  const parsed = parseChannelList(list.ChannelList);
+  const kept = cleanStations(parsed);
+  if (info) info.text = `Ids: ${ids.length}, gelesen: ${parsed.length}, angezeigt: ${kept.length}. Antwort: ${String(list.ChannelList ?? '').slice(0, 300)}`;
+  return kept;
 }
 
 /** Schaltet auf die Radio-Quelle (falls nötig) und spielt den Sender. */
