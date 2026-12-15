@@ -88,17 +88,15 @@ import { RadioStation } from './upnp';
       </section>
     } @else {
       <section class="card box page">
-        <button type="button" class="cover" [disabled]="!state()?.radio?.length" [attr.aria-expanded]="showFav()"
-                aria-label="Radio-Favoriten ein- oder ausblenden" (click)="showFav.set(!showFav())">
+        <button type="button" class="cover" [attr.aria-expanded]="showFav()"
+                aria-label="Radio-Favoriten ein- oder ausblenden" (click)="toggleFav()">
           @if (state()?.track?.art; as art) {
             <img [src]="art" alt="Cover" />
           } @else {
             <svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           }
         </button>
-        @if (state()?.radio?.length) {
-          <div class="favtip">{{ showFav() ? 'Logo antippen: Liste schließen' : 'Logo antippen: Radio-Favoriten' }}</div>
-        }
+        <div class="favtip">{{ showFav() ? 'Logo antippen: Liste schließen' : 'Logo antippen: Radio-Favoriten' }}</div>
         <div class="titles">
           <div class="t1">{{ state()?.track?.title ?? (state()?.transport === 'stopped' ? 'Wiedergabe gestoppt' : 'Kein Titel') }}</div>
           <div class="t2">{{ trackLine() }}</div>
@@ -126,6 +124,11 @@ import { RadioStation } from './upnp';
           <span>{{ sliding() ?? state()?.volume ?? '–' }}</span>
         </div>
       </section>
+      @if (showFav() && !state()?.radio?.length) {
+        <section class="card box fav">
+          <div class="favhead">{{ state()?.radio ? 'Keine Radio-Favoriten gefunden.' : 'Lade Radio-Favoriten …' }}</div>
+        </section>
+      }
       @if (showFav() && state()?.radio?.length) {
         <section class="card box fav">
           <div class="favhead">Radio-Favoriten ({{ state()!.radio!.length }})</div>
@@ -210,6 +213,12 @@ export class AudioComponent implements OnInit {
   readonly settings = inject(SettingsService);
   readonly sliding = signal<number | null>(null);
   readonly showFav = signal(false);
+
+  toggleFav(): void {
+    const open = !this.showFav();
+    this.showFav.set(open);
+    if (open) void this.audio.loadRadio(this.deviceId(), !this.state()?.radio?.length);
+  }
 
   pickStation(r: RadioStation): void {
     this.showFav.set(false);

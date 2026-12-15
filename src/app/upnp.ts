@@ -482,8 +482,9 @@ export function cleanStations(list: RadioStation[]): RadioStation[] {
   for (const s of list) {
     const uri = (s.uri ?? '').trim();
     const name = (s.name ?? '').trim();
-    if (s.id === 0 || uri === '' || !/^[a-z][a-z0-9+.-]*:/i.test(uri)) continue;
-    if (name === '' || name === uri && !/^https?:/i.test(uri)) continue;
+    // Nur echte Platzhalter entfernen: ohne Adresse, oder ohne Namen und ohne brauchbare Adresse.
+    if (s.id === 0 || uri === '') continue;
+    if (name === '' && !/^[a-z][a-z0-9+.-]*:\/\//i.test(uri)) continue;
     const key = s.id + '|' + uri;
     if (seen.has(key)) continue;
     seen.add(key);
