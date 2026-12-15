@@ -465,9 +465,12 @@ export function parseChannelList(xml: string | undefined | null): RadioStation[]
   const out: RadioStation[] = [];
   for (const m of (xml ?? '').matchAll(/<Entry>([\s\S]*?)<\/Entry>/g)) {
     const id = Number(/<Id>(\d+)<\/Id>/.exec(m[1])?.[1]);
-    const uri = unescapeXml(/<Uri>([^<]*)<\/Uri>/.exec(m[1])?.[1] ?? '');
-    const meta = parseDidl(unescapeXml(/<Metadata>([^<]*)<\/Metadata>/.exec(m[1])?.[1] ?? ''));
-    if (Number.isFinite(id)) out.push({ id, uri, name: meta.title ?? uri, art: meta.art });
+    const didl = unescapeXml(/<Metadata>([^<]*)<\/Metadata>/.exec(m[1])?.[1] ?? '');
+    const meta = parseDidl(didl);
+    // Manche Geräte (z. B. Airable-Sender) tragen die Adresse nur im Metadaten-Eintrag <res> ein.
+    const res = unescapeXml(/<res(?:\s[^>]*)?>([^<]*)<\/res>/.exec(didl)?.[1] ?? '').trim();
+    const uri = unescapeXml(/<Uri>([^<]*)<\/Uri>/.exec(m[1])?.[1] ?? '').trim() || res;
+    if (Number.isFinite(id)) out.push({ id, uri, name: meta.title ?? '', art: meta.art });
   }
   return out;
 }
@@ -480,8 +483,9 @@ export function cleanStations(list: RadioStation[]): RadioStation[] {
   const seen = new Set<string>();
   const out: RadioStation[] = [];
   for (const s of list) {
-    if ((s.uri ?? '').trim() === '') continue;
-    const key = s.id + '|' + s.uri;
+    // Freie Plätze haben weder Namen noch Adresse; Einträge mit Namen gelten als echte Sender.
+    if ((s.name ?? '').trim() === '' || s.id === 0) continue;
+    const key = s.id + '|' + s.name;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(s);
