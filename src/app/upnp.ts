@@ -472,13 +472,33 @@ export function parseChannelList(xml: string | undefined | null): RadioStation[]
   return out;
 }
 
+/**
+ * Entfernt Platzhalter am Listenende: Einträge ohne Adresse, ohne Namen, ohne Id sowie Doppelte.
+ * (Das Gerät meldet in der Id-Liste auch freie oder gelöschte Plätze.)
+ */
+export function cleanStations(list: RadioStation[]): RadioStation[] {
+  const seen = new Set<string>();
+  const out: RadioStation[] = [];
+  for (const s of list) {
+    const uri = (s.uri ?? '').trim();
+    const name = (s.name ?? '').trim();
+    if (s.id === 0 || uri === '' || !/^[a-z][a-z0-9+.-]*:/i.test(uri)) continue;
+    if (name === '' || name === uri && !/^https?:/i.test(uri)) continue;
+    const key = s.id + '|' + uri;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  return out;
+}
+
 /** Radio-Favoriten (OpenHome "Radio"). Leer, wenn das Gerät den Dienst nicht hat. */
 export async function readRadio(client: UpnpClient): Promise<RadioStation[]> {
   if (!client.has(OH + 'Radio:')) return [];
   const ids = decodeIdArray((await client.call(OH + 'Radio:', 'IdArray')).Array);
   if (ids.length === 0) return [];
-  const list = await client.call(OH + 'Radio:', 'ReadList', { IdList: ids.slice(0, 200).join(' ') });
-  return parseChannelList(list.ChannelList);
+  const list = await client.call(OH + 'Radio:', 'ReadList', { IdList: ids.filter((id) => id !== 0).slice(0, 200).join(' ') });
+  return cleanStations(parseChannelList(list.ChannelList));
 }
 
 /** Schaltet auf die Radio-Quelle (falls nötig) und spielt den Sender. */

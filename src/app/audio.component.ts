@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal, OnInit } from '@angular/core';
 import { AudioService } from './audio.service';
 import { SettingsService } from './settings.service';
+import { RadioStation } from './upnp';
 
 /**
  * Audio-Gerät eines Raums. mode "card": kompakte Bedienung für die Raum-Seite,
@@ -87,13 +88,17 @@ import { SettingsService } from './settings.service';
       </section>
     } @else {
       <section class="card box page">
-        <div class="cover">
+        <button type="button" class="cover" [disabled]="!state()?.radio?.length" [attr.aria-expanded]="showFav()"
+                aria-label="Radio-Favoriten ein- oder ausblenden" (click)="showFav.set(!showFav())">
           @if (state()?.track?.art; as art) {
             <img [src]="art" alt="Cover" />
           } @else {
             <svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           }
-        </div>
+        </button>
+        @if (state()?.radio?.length) {
+          <div class="favtip">{{ showFav() ? 'Logo antippen: Liste schließen' : 'Logo antippen: Radio-Favoriten' }}</div>
+        }
         <div class="titles">
           <div class="t1">{{ state()?.track?.title ?? (state()?.transport === 'stopped' ? 'Wiedergabe gestoppt' : 'Kein Titel') }}</div>
           <div class="t2">{{ trackLine() }}</div>
@@ -121,11 +126,11 @@ import { SettingsService } from './settings.service';
           <span>{{ sliding() ?? state()?.volume ?? '–' }}</span>
         </div>
       </section>
-      @if (state()?.radio?.length) {
+      @if (showFav() && state()?.radio?.length) {
         <section class="card box fav">
-          <div class="favhead">Radio-Favoriten</div>
+          <div class="favhead">Radio-Favoriten ({{ state()!.radio!.length }})</div>
           @for (r of state()!.radio!; track r.id) {
-            <button type="button" class="favrow" (click)="audio.playStation(deviceId(), r)">
+            <button type="button" class="favrow" (click)="pickStation(r)">
               @if (r.art) { <img [src]="r.art" alt="" /> } @else { <span class="noimg">📻</span> }
               <span>{{ r.name }}</span>
             </button>
@@ -164,7 +169,7 @@ import { SettingsService } from './settings.service';
       .err { margin: 6px 0; font-size: 12px; color: #ff9a8f; }
       .hint { margin: 6px 0; font-size: 12px; color: var(--mut); }
       .page { text-align: center; padding: 16px 12px; }
-      .cover { width: 150px; height: 150px; margin: 0 auto 12px; border-radius: 14px; background: var(--card-2); color: var(--mut); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+      .cover { border: 0; padding: 0; width: 150px; height: 150px; margin: 0 auto 12px; border-radius: 14px; background: var(--card-2); color: var(--mut); display: flex; align-items: center; justify-content: center; overflow: hidden; }
       .cover img { width: 100%; height: 100%; object-fit: cover; }
       .t1 { font-size: 16px; font-weight: 500; }
       .t2 { color: var(--mut); font-size: 13px; min-height: 18px; }
@@ -189,6 +194,7 @@ import { SettingsService } from './settings.service';
       .modes { display: flex; justify-content: center; gap: 10px; margin-top: 4px; }
       .chip { height: 32px; border-radius: 16px; border: 1px solid #2a4468; background: transparent; color: var(--mut); font-size: 12px; padding: 0 14px; }
       .chip.on { background: var(--acc); border-color: var(--acc); color: #0b1626; }
+      .favtip { font-size: 11px; color: var(--mut); margin: -4px 0 8px; }
       .favhead { font-size: 11px; color: var(--mut); padding: 0 0 6px; }
       .favrow { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-top: 0.5px solid #223754; color: var(--txt); font-size: 14px; text-align: left; padding: 8px 0; }
       .favrow img, .noimg { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--card-2); display: flex; align-items: center; justify-content: center; flex: none; }
@@ -203,6 +209,12 @@ export class AudioComponent implements OnInit {
   readonly open = output<void>();
   readonly settings = inject(SettingsService);
   readonly sliding = signal<number | null>(null);
+  readonly showFav = signal(false);
+
+  pickStation(r: RadioStation): void {
+    this.showFav.set(false);
+    void this.audio.playStation(this.deviceId(), r);
+  }
 
   readonly isPreset = computed(() => this.settings.volPresets().includes(this.state()?.volume ?? -1));
 
